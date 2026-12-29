@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Free4Talk Game Playbook — A to Z Build &amp; Publish Guide</title>
+  <meta name="description" content="Reusable A-to-Z blueprint to build, polish, test, and publish any web game to Free4Talk App Store via AI Studio and GitHub Pages.">
+  <style>
+    :root {
+      --bg: #f6efe2;
+      --surface: #fffaf0;
+      --surface-alt: #efe3ca;
+      --ink: #241c15;
+      --muted: #66523d;
+      --accent: #f0a818;
+      --accent-dark: #c97f00;
+      --red: #d9432d;
+      --green: #2d7a46;
+      --blue: #2f6089;
+      --border: #241c15;
+      --code-bg: #1e1915;
+      --code-ink: #faf3e0;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 18px 72px;
+    }
+
+    header.hero {
+      background: var(--surface);
+      border: 3px solid var(--border);
+      border-radius: 22px;
+      box-shadow: 0 6px 0 var(--border);
+      padding: 28px 26px;
+      margin-bottom: 24px;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      background: var(--ink);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(26px, 4vw, 38px);
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 720px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 800;
+      font-size: 13px;
+      padding: 9px 15px;
+      border-radius: 11px;
+      border: 2.5px solid var(--border);
+      box-shadow: 0 3px 0 var(--border);
+      cursor: pointer;
+      background: var(--surface-alt);
+      color: var(--ink);
+      text-decoration: none;
+      transition: transform 0.08s ease;
+    }
+    .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--border); }
+    .btn.primary { background: var(--accent); }
+    .btn.dark { background: var(--ink); color: var(--surface); }
+
+    nav.toc {
+      background: var(--surface);
+      border: 2.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    nav.toc a {
+      color: var(--blue);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    nav.toc a:hover { text-decoration: underline; }
+
+    section.card {
+      background: var(--surface);
+      border: 2.5px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 4px 0 var(--border);
+      padding: 22px 24px;
+      margin-bottom: 22px;
+    }
+
+    section.card.ai-brief {
+      background: #fff6d9;
+      border-color: var(--border);
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 28px;
+      height: 28px;
+      padding: 0 6px;
+      border-radius: 9px;
+      background: var(--accent);
+      border: 2px solid var(--border);
+      font-size: 13px;
+      font-weight: 900;
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    p { margin: 0 0 10px; font-size: 14px; }
+    ul, ol { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
+    li { margin-bottom: 5px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-top: 10px;
+    }
+
+    .mini-box {
+      background: var(--surface-alt);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 15px;
+      font-size: 13.5px;
+    }
+    .mini-box strong.label {
+      display: block;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .callout {
+      border-left: 5px solid var(--red);
+      background: #fdeee9;
+      padding: 11px 14px;
+      border-radius: 0 10px 10px 0;
+      font-size: 13.5px;
+      margin: 12px 0;
+    }
+    .callout.ok {
+      border-left-color: var(--green);
+      background: #e9f6ed;
+    }
+    .callout.tip {
+      border-left-color: var(--blue);
+      background: #ebf3fa;
+    }
+
+    .code-wrap {
+      position: relative;
+      margin: 10px 0 14px;
+    }
+    pre {
+      margin: 0;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+      white-space: pre;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: var(--accent);
+      color: var(--ink);
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 11px;
+      padding: 4px 10px;
+      cursor: pointer;
+    }
+    .copy-btn.done { background: #6ee787; }
+
+    code.inline {
+      background: var(--surface-alt);
+      border: 1px solid #d5c3a1;
+      padding: 1px 5px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 12px;
+      font-size: 13.5px;
+    }
+    th, td {
+      border: 2px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--surface-alt); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    .checklist { list-style: none; padding-left: 0; }
+    .checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      margin-bottom: 6px;
+      background: var(--surface-alt);
+      border: 1.5px solid #c9b592;
+      font-size: 13.5px;
+    }
+    .checklist input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      margin-top: 2px;
+      accent-color: var(--green);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .checklist li.checked span {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .progress-bar {
+      height: 12px;
+      background: #e5d8be;
+      border: 2px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0 14px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      transition: width 0.2s ease;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      margin-top: 26px;
+    }
+
+    @media print {
+      body { background: #fff; }
+      .hero-actions, .copy-btn, nav.toc { display: none !important; }
+      section.card, header.hero { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="eyebrow">Reusable Blueprint · Free4Talk App Store</div>
+      <h1>A–Z Game Build &amp; Publish Playbook</h1>
+      <p>
+        Upload this single HTML file to any <strong>AI Studio</strong> chat (or save it offline), then just write your new game's name and idea. It contains the exact architecture, Free4Talk protocol rules, mobile touch UX, retention features, GitHub Pages Bun deploy workflow, and submission checklist we already tested end-to-end.
+      </p>
+      <div class="hero-actions">
+        <button class="btn primary" type="button" onclick="copyText('starter-prompt', this)">Copy AI Starter Prompt</button>
+        <button class="btn" type="button" onclick="downloadSelf()">Download HTML Copy</button>
+        <button class="btn" type="button" onclick="window.print()">Print / Save PDF</button>
+      </div>
+    </header>
+
+    <nav class="toc" aria-label="Playbook sections">
+      <a href="#ai-instructions">AI Briefing</a>
+      <a href="#requirements">1. Free4Talk Rules</a>
+      <a href="#protocol">2. SDK Protocol</a>
+      <a href="#game-quality">3. Game, Mobile &amp; Retention</a>
+      <a href="#github-ci">4. GitHub Pages (Bun CI)</a>
+      <a href="#f4t-test">5. Test in Free4Talk Room</a>
+      <a href="#email-submit">6. Email Submission</a>
+      <a href="#gotchas">7. Common Gotchas</a>
+      <a href="#checklist">8. Interactive Checklist</a>
+    </nav>
+
+    <!-- MASTER AI BRIEFING -->
+    <section class="card ai-brief" id="ai-instructions">
+      <h2><span class="step-num">AI</span> Instructions for AI Assistants (Read First!)</h2>
+      <p>
+        <strong>Whenever the user uploads this file and gives a new game name/idea, follow EVERY requirement below automatically without asking unnecessary questions:</strong>
+      </p>
+      <ol>
+        <li><strong>Stack &amp; Paths:</strong> React + TypeScript + Vite + Tailwind v4 + HTML5 Canvas2D. Set <code class="inline">base: './'</code> in <code class="inline">vite.config.ts</code> so all built assets use relative paths for GitHub Pages subpaths.</li>
+        <li><strong>Free4Talk Compliance:</strong> Include <code class="inline">public/icon.png</code> as an exact <strong>48 × 48 px valid PNG</strong>, integrate the official <code class="inline">postMessage</code> protocol (<code class="inline">PARENT_ORIGIN = 'https://www.free4talk.com'</code>), auto-mute ALL audio on <code class="inline">DISPLAY_MODE === 'MINIMIZED'</code>, zero ads/tracking/external monetizations, and safe standalone play fallback outside Free4Talk.</li>
+        <li><strong>Decoupled Logic &amp; Tests:</strong> Keep pure simulation logic in <code class="inline">src/game/rules.ts</code> and progression logic in <code class="inline">src/game/progress.ts</code> with <code class="inline">node:test</code> unit tests (<code class="inline">src/game/rules.test.ts</code>). Never mutate real score/progress during Title demo loops.</li>
+        <li><strong>Mobile-First Controls:</strong> Always support direct touch-and-drag steering on the canvas (with a visual touch target ring), a thumb joystick visible in <strong>both portrait and landscape</strong> (<code class="inline">lg:hidden</code>, never <code class="inline">sm:hidden</code>), big action buttons, instant repaint on resize, and a top HUD that fits cleanly inside <strong>390 px width</strong> with zero overflow.</li>
+        <li><strong>Audio &amp; Retention:</strong> Synthesize crisp Web Audio API SFX + optional upbeat music loop (zero external MP3 dependencies). Include <strong>1–3★ stage mastery stars</strong>, <strong>Win Streak counter</strong>, <strong>4–5 unlockable badges/medals</strong>, <strong>Final-seconds Fever ×2 mode</strong>, <strong>Rank Titles</strong>, and <code class="inline">localStorage</code> persistence.</li>
+        <li><strong>Automated GitHub Pages Deploy:</strong> Always create <code class="inline">.github/workflows/deploy.yml</code> using <strong>Bun</strong> (<code class="inline">oven-sh/setup-bun@v2</code> + <code class="inline">bun install --frozen-lockfile || bun install</code> + <code class="inline">bun run build</code>) — NOT <code class="inline">npm install</code>, because Vite 8 / AI Studio templates use <code class="inline">bun.lock</code> and can fail npm peer-dep checks. Add <code class="inline">public/.nojekyll</code> and ignore <code class="inline">.playwright-cli/</code> in <code class="inline">.gitignore</code>.</li>
+        <li><strong>Ready-to-Use Publish Guide:</strong> Include a small in-app modal with the exact 48×48 icon preview and copy-ready email template for <code class="inline">free4talk.help@gmail.com</code> (App Name ≤ 20 chars, Description ≤ 150 chars, <code class="inline">App Path: /</code>, warn if name uses any trademarked IP).</li>
+        <li><strong>Verification Before Finishing:</strong> Run unit tests, <code class="inline">npm run build</code>, <code class="inline">tsc --noEmit</code>, verify <code class="inline">dist/icon.png</code> is 48×48 PNG and <code class="inline">dist/index.html</code> has zero root-relative <code class="inline">/assets/...</code> paths, and visually verify both desktop (1280×720) and mobile (390×844 + 844×390).</li>
+      </ol>
+
+      <h3>Copy-Paste Starter Prompt (for a brand-new AI Studio chat)</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" type="button" onclick="copyText('starter-prompt', this)">Copy</button>
+        <pre id="starter-prompt">I uploaded free4talk-game-playbook.html. Follow every instruction in it strictly.
+
+New Game Name: [WRITE YOUR GAME NAME HERE, max 20 chars]
+Game Idea: [1–2 SENTENCES ABOUT HOW TO PLAY &amp; THEME]
+Modes: Solo vs AI, Local 2-Player, and Free4Talk Room Match.
+
+Build the complete polished game with sound, mobile touch-drag + joystick controls,
+retention features (stars, streak, badges, fever mode), exact 48x48 public/icon.png,
+relative Vite base ('./'), .github/workflows/deploy.yml using Bun, public/.nojekyll,
+unit tests, and a Free4Talk Publish Guide modal. Verify desktop &amp; 390x844 mobile views.</pre>
+      </div>
+    </section>
+
+    <!-- 1. FREE4TALK REQUIREMENTS -->
+    <section class="card" id="requirements">
+      <h2><span class="step-num">1</span> Official Free4Talk App Store Requirements</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Requirement</th>
+            <th>Exact Rule</th>
+            <th>Why It Matters</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Required Files</strong></td>
+            <td><code class="inline">index.html</code> and <code class="inline">icon.png</code> at the root of the published URL.</td>
+            <td>Free4Talk loads <code class="inline">&lt;Endpoint&gt;/index.html</code> in an iframe and <code class="inline">&lt;Endpoint&gt;/icon.png</code> in an <code class="inline">&lt;img&gt;</code> tag.</td>
+          </tr>
+          <tr>
+            <td><strong>Icon Size</strong></td>
+            <td>Exact <strong>48 × 48 px</strong> valid PNG file.</td>
+            <td>Wrong dimensions or fake renamed JPG/SVG can get rejected.</td>
+          </tr>
+          <tr>
+            <td><strong>Relative Paths</strong></td>
+            <td><code class="inline">base: './'</code> in <code class="inline">vite.config.ts</code>; favicon <code class="inline">./icon.png</code>.</td>
+            <td>GitHub Pages hosts repos at <code class="inline">/RepoName/</code>; leading <code class="inline">/</code> breaks assets.</td>
+          </tr>
+          <tr>
+            <td><strong>App Name &amp; Desc</strong></td>
+            <td>Name: <strong>max 20 chars</strong> · Description: <strong>max 150 chars</strong>.</td>
+            <td>Hard limits in the Free4Talk App Store listing.</td>
+          </tr>
+          <tr>
+            <td><strong>Policy</strong></td>
+            <td>Zero ads, zero monetization, zero tracking, <strong>avoid trademarked names/logos</strong>.</td>
+            <td>Use original cartoon/vector art. If a famous IP name is flagged during review, rename to an original title (e.g., <em>Cheese Chase</em>).</td>
+          </tr>
+          <tr>
+            <td><strong>Minimized Audio</strong></td>
+            <td>Mute ALL sound &amp; music when <code class="inline">DISPLAY_MODE === 'MINIMIZED'</code>.</td>
+            <td>Users are in live voice chat; background audio disturbs conversations.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 2. FREE4TALK PROTOCOL -->
+    <section class="card" id="protocol">
+      <h2><span class="step-num">2</span> Free4Talk Integration Protocol (<code class="inline">src/free4talk/sdk.ts</code>)</h2>
+      <p>Keep all room communication inside a tiny dedicated adapter module so the game runs seamlessly both inside Free4Talk and standalone in any browser.</p>
+      <div class="grid-2">
+        <div class="mini-box">
+          <strong class="label">Messages Received From Parent</strong>
+          <ul>
+            <li><code class="inline">ME</code> → current user's <code class="inline">id</code> and <code class="inline">role</code> (<code class="inline">OWNER</code> / <code class="inline">GUEST</code>).</li>
+            <li><code class="inline">PARTICIPANT_LIST</code> → all users in the room app.</li>
+            <li><code class="inline">DISPLAY_MODE</code> → <code class="inline">NORMAL</code> or <code class="inline">MINIMIZED</code> (trigger force-mute immediately!).</li>
+            <li><code class="inline">MESSAGE</code> → game data sent by other players.</li>
+          </ul>
+        </div>
+        <div class="mini-box">
+          <strong class="label">Messages Sent To Parent</strong>
+          <ul>
+            <li>Target origin: <code class="inline">'https://www.free4talk.com'</code>.</li>
+            <li>Send <code class="inline">{ cmd: 'READY' }</code> <strong>exactly once</strong> on init.</li>
+            <li>Send player messages with <code class="inline">TCP</code> (lobby/start/score/end) or <code class="inline">UDP</code> (fast positions ~12–15 Hz).</li>
+            <li><strong>Never send a message to your own <code class="inline">me.id</code>.</strong></li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout tip">
+        <strong>Tip:</strong> Only show the <em>Room Match</em> / participant lobby when <code class="inline">ME</code> or <code class="inline">PARTICIPANT_LIST</code> arrives (meaning you are genuinely inside Free4Talk). For user avatars/names, render Free4Talk's sandboxed profile iframe URLs rather than scraping personal info.
+      </div>
+    </section>
+
+    <!-- 3. GAME QUALITY, MOBILE & RETENTION -->
+    <section class="card" id="game-quality">
+      <h2><span class="step-num">3</span> Build Standards: Gameplay, Mobile &amp; Retention</h2>
+      <div class="grid-2">
+        <div class="mini-box">
+          <strong class="label">Gameplay &amp; Visual Polish</strong>
+          <ul>
+            <li>Live animated arena behind the Title overlay (demo AI never alters real score or <code class="inline">localStorage</code>!).</li>
+            <li>Crisp, readable art with thick ink outlines, warm palette, zero <code class="inline">backdrop-blur</code> over canvas.</li>
+            <li>Juice: hitstop, decaying camera shake, pooled particles, comic popups, squash-and-stretch.</li>
+            <li>Pure synthesized Web Audio SFX + bouncy loop (works 100% offline, instant mute button on Title &amp; HUD).</li>
+          </ul>
+        </div>
+        <div class="mini-box">
+          <strong class="label">Mobile Controls (Non-Negotiable)</strong>
+          <ul>
+            <li><strong>Direct touch-and-drag</strong> anywhere on canvas steers toward the finger with a pulsing target ring.</li>
+            <li><strong>Thumb joystick</strong> uses <code class="inline">lg:hidden</code> (NOT <code class="inline">sm:hidden</code>) so landscape phones keep it, with <code class="inline">stopPropagation()</code>.</li>
+            <li>Enlarged tap targets (<code class="inline">touch-manipulation</code>) for action buttons.</li>
+            <li>Top HUD fits cleanly in <strong>390 px width</strong> with zero horizontal overflow.</li>
+            <li>Repaint immediately inside <code class="inline">measureCanvas()</code> so phone rotation never flashes blank.</li>
+          </ul>
+        </div>
+      </div>
+      <h3>Retention Features (What Keeps Players Coming Back)</h3>
+      <ul>
+        <li><strong>1–3★ Stage Mastery:</strong> Reward stars per map/level and show earned stars right on the level selector buttons.</li>
+        <li><strong>Win Streak (🔥):</strong> Increments on consecutive wins, resets on loss — great for bragging rights in voice rooms!</li>
+        <li><strong>Unlockable Medals / Badges (4–5):</strong> e.g. First Win, Signature Move/Trick, Special Event, 3-Win Streak, Clear All Levels — viewable in a clean Trophies modal.</li>
+        <li><strong>Final-Seconds Fever Time (×2):</strong> Golden border glow, upbeat chime, and double points in the last 10–15 seconds.</li>
+        <li><strong>New Best! &amp; Rank Title:</strong> Show celebration tags + Rank Title on Victory/Game Over and persist everything safely in <code class="inline">localStorage</code>.</li>
+      </ul>
+    </section>
+
+    <!-- 4. GITHUB PAGES AUTO-DEPLOY -->
+    <section class="card" id="github-ci">
+      <h2><span class="step-num">4</span> GitHub Sync &amp; Automatic Pages Deploy (Bun Workflow)</h2>
+      <p>
+        Create these two files inside every new game repo so pushing to <code class="inline">main</code> automatically builds <code class="inline">dist/</code> and deploys live to GitHub Pages (zero manual uploading!):
+      </p>
+      <ul>
+        <li><code class="inline">public/.nojekyll</code> — empty file (prevents Jekyll from hiding assets).</li>
+        <li><code class="inline">.gitignore</code> — include <code class="inline">dist/</code>, <code class="inline">node_modules/</code>, and <code class="inline">.playwright-cli/</code>.</li>
+        <li><code class="inline">.github/workflows/deploy.yml</code> — exact tested workflow below:</li>
+      </ul>
+
+      <div class="code-wrap">
+        <button class="copy-btn" type="button" onclick="copyText('deploy-yml', this)">Copy</button>
+        <pre id="deploy-yml">name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: ['main']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile || bun install
+
+      - name: Build production bundle
+        run: bun run build
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4</pre>
+      </div>
+
+      <div class="callout ok">
+        <strong>One-Time GitHub Click:</strong> After syncing to a <strong>Public</strong> GitHub repo, open <strong>Settings → Pages → Build and deployment → Source</strong>, choose <strong>GitHub Actions</strong> (do NOT click Jekyll or Static HTML Configure!), then check the <strong>Actions</strong> tab. If the first run happened before enabling Pages, click <strong>Re-run all jobs</strong>. Your live link will be: <code class="inline">https://&lt;username&gt;.github.io/&lt;repo-name&gt;/</code>
+      </div>
+    </section>
+
+    <!-- 5. TEST IN FREE4TALK ROOM -->
+    <section class="card" id="f4t-test">
+      <h2><span class="step-num">5</span> Test Live Inside a Free4Talk Room</h2>
+      <ol>
+        <li>Open any Free4Talk voice room in your browser.</li>
+        <li>Look at the room URL in the address bar:
+          <ul>
+            <li>If it has <strong>no</strong> <code class="inline">?</code> (e.g. <code class="inline">.../room/abcd</code>) → add <code class="inline">?app-store-dev=true</code></li>
+            <li>If it <strong>already has</strong> <code class="inline">?key=123456</code> → add <code class="inline">&amp;app-store-dev=true</code> (NEVER two <code class="inline">?</code> marks!)</li>
+          </ul>
+        </li>
+        <li>Press Enter, open the right-side <strong>App Store</strong> tab, scroll to the bottom under <strong>For Developers</strong>, and click <strong>Add New App</strong>.</li>
+        <li>Fill in Name, Description, and <strong>Endpoint WITHOUT a trailing slash</strong>:
+          <code class="inline">https://&lt;username&gt;.github.io/&lt;repo-name&gt;</code>
+          (Free4Talk automatically appends <code class="inline">/index.html</code> and <code class="inline">/icon.png</code>).</li>
+        <li>Click <strong>Add</strong> and test: icon loads, game fills iframe cleanly, sound works, minimizing the app mutes ALL audio, and mobile layout works smoothly.</li>
+      </ol>
+    </section>
+
+    <!-- 6. EMAIL SUBMISSION -->
+    <section class="card" id="email-submit">
+      <h2><span class="step-num">6</span> Submit to Free4Talk App Store (Email)</h2>
+      <p>
+        Send from your preferred reply email to <strong><code class="inline">free4talk.help@gmail.com</code></strong> with Subject:
+        <strong><code class="inline">Request to Publish an External App on Free4Talk</code></strong>
+      </p>
+      <div class="code-wrap">
+        <button class="copy-btn" type="button" onclick="copyText('email-template', this)">Copy</button>
+        <pre id="email-template">App Name: [Game Name — max 20 chars]
+App Description: [Short description — max 150 chars]
+GitHub Username: [your-github-username]
+GitHub Repository: [your-repo-name]
+App Path: /
+Live URL: https://[your-github-username].github.io/[your-repo-name]/
+Contact Email: [your-reply-email]</pre>
+      </div>
+      <div class="callout tip">
+        <strong>Original Name Tip:</strong> If you use a famous trademarked name (like Tom &amp; Jerry) and Free4Talk asks for an original name during review, simply reply with an original title (e.g., <em>Cheese Chase</em>) and keep the exact same repo &amp; URL.
+      </div>
+    </section>
+
+    <!-- 7. COMMON GOTCHAS -->
+    <section class="card" id="gotchas">
+      <h2><span class="step-num">7</span> Real Issues We Already Solved (Never Hit Them Again!)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Problem</th>
+            <th>Root Cause</th>
+            <th>Exact Fix</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>GitHub Actions build fails (<code class="inline">exit code 1</code>)</td>
+            <td>AI Studio uses <code class="inline">bun.lock</code>; <code class="inline">npm install</code> fails peer-dep conflict between <code class="inline">vite 8</code> and <code class="inline">esbuild</code>.</td>
+            <td>Use <code class="inline">oven-sh/setup-bun@v2</code> + <code class="inline">bun install</code> + <code class="inline">bun run build</code>.</td>
+          </tr>
+          <tr>
+            <td>Blank white screen on GitHub Pages</td>
+            <td>Missing <code class="inline">base: './'</code> caused <code class="inline">/assets/...</code> root paths to 404 under <code class="inline">/RepoName/</code>.</td>
+            <td>Set <code class="inline">base: './'</code> in <code class="inline">vite.config.ts</code> &amp; check <code class="inline">dist/index.html</code>.</td>
+          </tr>
+          <tr>
+            <td>Clicking <em>Add New App</em> only opens info popup</td>
+            <td>Room URL already had <code class="inline">?key=...</code> and used a second <code class="inline">?</code> instead of <code class="inline">&amp;</code>.</td>
+            <td>Use <code class="inline">&amp;app-store-dev=true</code> after <code class="inline">?key=...</code>.</td>
+          </tr>
+          <tr>
+            <td>Title demo inflates Best Score</td>
+            <td>Demo AI collected items using active scoring logic.</td>
+            <td>Guard score/combo/progress saves when <code class="inline">phase === 'title'</code>.</td>
+          </tr>
+          <tr>
+            <td>HUD clipped on phones (390 px)</td>
+            <td>Wide desktop text labels inside top bar overflow right edge.</td>
+            <td>Hide verbose words below <code class="inline">sm:</code>, tighten mobile padding &amp; icon buttons.</td>
+          </tr>
+          <tr>
+            <td>Mobile joystick disappears when phone rotates</td>
+            <td><code class="inline">sm:hidden</code> hides joystick in phone landscape (844×390).</td>
+            <td>Use <code class="inline">lg:hidden</code> + direct touch-drag anywhere on canvas.</td>
+          </tr>
+          <tr>
+            <td>Canvas flashes blank on resize/rotation</td>
+            <td>Assigning <code class="inline">canvas.width/height</code> clears the buffer until next frame.</td>
+            <td>Call <code class="inline">render(...)</code> immediately at the end of <code class="inline">measureCanvas()</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 8. INTERACTIVE CHECKLIST -->
+    <section class="card" id="checklist">
+      <h2><span class="step-num">8</span> New Game Launch Checklist</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <span style="font-size:13px;font-weight:700;color:var(--muted);" id="progress-label">0 / 10 completed</span>
+        <button class="btn" type="button" onclick="resetChecklist()" style="padding:5px 11px;font-size:12px;">Reset Checklist</button>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width: 0%;"></div></div>
+      <ul class="checklist" id="checklist-items">
+        <li><input type="checkbox" data-key="c1"><span>Upload this HTML file to AI Studio + write new game name &amp; idea.</span></li>
+        <li><input type="checkbox" data-key="c2"><span>Verify <code class="inline">dist/icon.png</code> is exact <strong>48×48 px PNG</strong> and <code class="inline">dist/index.html</code> uses relative <code class="inline">./</code> paths.</span></li>
+        <li><input type="checkbox" data-key="c3"><span>Test gameplay on desktop &amp; mobile (390×844 portrait + 844×390 landscape + touch-drag + sound).</span></li>
+        <li><input type="checkbox" data-key="c4"><span>Confirm <code class="inline">.github/workflows/deploy.yml</code> (Bun) and <code class="inline">public/.nojekyll</code> are in the repo.</span></li>
+        <li><input type="checkbox" data-key="c5"><span>Sync project to a <strong>Public</strong> GitHub repository.</span></li>
+        <li><input type="checkbox" data-key="c6"><span>GitHub repo → <strong>Settings → Pages → Source: GitHub Actions</strong>.</span></li>
+        <li><input type="checkbox" data-key="c7"><span>Confirm green checkmark (✓) in GitHub <strong>Actions</strong> &amp; open live GitHub Pages URL.</span></li>
+        <li><input type="checkbox" data-key="c8"><span>Test inside Free4Talk room using <code class="inline">&amp;app-store-dev=true</code> (Endpoint without trailing <code class="inline">/</code>).</span></li>
+        <li><input type="checkbox" data-key="c9"><span>Verify sound auto-mutes when Free4Talk app is minimized.</span></li>
+        <li><input type="checkbox" data-key="c10"><span>Email <code class="inline">free4talk.help@gmail.com</code> with Subject, Name, Desc, Repo, App Path <code class="inline">/</code>, and Contact Email.</span></li>
+      </ul>
+    </section>
+
+    <footer>
+      Free4Talk Game Playbook · Self-contained offline HTML · Ready to upload to any AI Studio account
+    </footer>
+  </div>
+
+  <script>
+    function copyText(elementId, btn) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      const text = el.textContent || "";
+      const finish = () => {
+        const old = btn.textContent;
+        btn.textContent = "Copied!";
+        btn.classList.add("done");
+        setTimeout(() => {
+          btn.textContent = old;
+          btn.classList.remove("done");
+        }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(finish).catch(() => fallbackCopy(text, finish));
+      } else {
+        fallbackCopy(text, finish);
+      }
+    }
+
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (_) {}
+      document.body.removeChild(ta);
+      cb();
+    }
+
+    function downloadSelf() {
+      const html = "<!doctype html>\n" + document.documentElement.outerHTML;
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "free4talk-game-playbook.html";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }
+
+    const STORAGE_KEY = "f4t-playbook-checklist-v1";
+    const boxes = Array.from(document.querySelectorAll('#checklist-items input[type="checkbox"]'));
+
+    function loadChecklist() {
+      let state = {};
+      try { state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch (_) {}
+      boxes.forEach((box) => {
+        box.checked = Boolean(state[box.dataset.key]);
+        box.closest("li").classList.toggle("checked", box.checked);
+      });
+      updateProgress();
+    }
+
+    function saveChecklist() {
+      const state = {};
+      boxes.forEach((box) => {
+        state[box.dataset.key] = box.checked;
+        box.closest("li").classList.toggle("checked", box.checked);
+      });
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+      updateProgress();
+    }
+
+    function updateProgress() {
+      const done = boxes.filter((b) => b.checked).length;
+      const total = boxes.length;
+      document.getElementById("progress-label").textContent = `${done} / ${total} completed`;
+      document.getElementById("progress-fill").style.width = `${Math.round((done / total) * 100)}%`;
+    }
+
+    function resetChecklist() {
+      boxes.forEach((b) => { b.checked = false; });
+      saveChecklist();
+    }
+
+    boxes.forEach((b) => b.addEventListener("change", saveChecklist));
+    loadChecklist();
+  </script>
+
+
+</body></html>

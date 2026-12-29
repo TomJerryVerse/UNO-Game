@@ -1,0 +1,8 @@
+{
+  "name": "Remix UNO",
+  "description": "Fast UNO-style card game for Free4Talk rooms \u0026 solo bots. Match colors, play Wild +4, slam UNO!, earn streaks \u0026 badges.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

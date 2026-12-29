@@ -1,0 +1,138 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z2-9]{6}$');
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRoom(data, roomCode) {
+      return data.keys().hasAll([
+        'code', 'hostId', 'hostName', 'status', 'fillWithBots',
+        'difficulty', 'maxPlayers', 'version', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'code', 'hostId', 'hostName', 'status', 'fillWithBots',
+        'difficulty', 'maxPlayers', 'version', 'gameState', 'createdAt', 'updatedAt'
+      ])
+      && data.code == roomCode
+      && isValidId(data.hostId)
+      && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 16
+      && data.status in ['waiting', 'playing', 'finished']
+      && data.fillWithBots is bool
+      && data.difficulty in ['easy', 'normal', 'pro']
+      && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 4
+      && data.version is int && data.version >= 0 && data.version <= 100000
+      && (!('gameState' in data) || data.gameState == null || data.gameState is map);
+    }
+
+    function isValidRoomPlayer(data, playerId) {
+      return data.keys().hasAll(['id', 'name', 'avatarColor', 'isHost', 'joinedAt'])
+      && data.keys().hasOnly(['id', 'name', 'avatarColor', 'isHost', 'joinedAt'])
+      && data.id == playerId
+      && isValidId(data.id)
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 16
+      && data.avatarColor is string && data.avatarColor.matches('^#[0-9A-Fa-f]{6}$')
+      && data.isHost is bool;
+    }
+
+    function isValidRoomAction(data, actionId) {
+      return data.keys().hasAll(['id', 'type', 'playerId', 'createdAt'])
+      && data.keys().hasOnly(['id', 'type', 'playerId', 'cardId', 'chosenColor', 'targetId', 'createdAt'])
+      && data.id == actionId
+      && isValidId(data.id)
+      && data.type in ['play', 'draw', 'pass', 'uno', 'catch', 'rematch']
+      && isValidId(data.playerId)
+      && (!('cardId' in data) || (data.cardId is string && data.cardId.size() <= 40))
+      && (!('chosenColor' in data) || data.chosenColor in ['red', 'yellow', 'green', 'blue'])
+      && (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 64));
+    }
+
+    // Room documents: direct lookup by exact 6-char invite code only (list disabled to prevent room scraping)
+    // Note: Guest friends join with a code and no mandatory login wall; zero PII is stored in these documents.
+    match /rooms/{roomCode} {
+      allow get: if isValidRoomCode(roomCode);
+      allow list: if false;
+
+      allow create: if isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().status == 'waiting'
+        && incoming().version == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().code == existing().code
+        && incoming().hostId == existing().hostId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().version >= existing().version
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'fillWithBots', 'difficulty', 'maxPlayers', 'version', 'gameState', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      // Players subcollection (bounded to 4 seats on client, master-gated by parent room existence)
+      match /players/{playerId} {
+        allow get, list: if isValidRoomCode(roomCode)
+          && exists(/databases/$(database)/documents/rooms/$(roomCode));
+
+        allow create: if isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && isValidRoomPlayer(incoming(), playerId)
+          && incoming().joinedAt == request.time
+          && exists(/databases/$(database)/documents/rooms/$(roomCode));
+
+        allow update: if isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && isValidRoomPlayer(incoming(), playerId)
+          && incoming().id == existing().id
+          && incoming().isHost == existing().isHost
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatarColor']);
+
+        allow delete: if isValidRoomCode(roomCode)
+          && isValidId(playerId)
+          && exists(/databases/$(database)/documents/rooms/$(roomCode));
+      }
+
+      // Guest move action queue processed authoritatively by the host
+      match /actions/{actionId} {
+        allow get, list: if isValidRoomCode(roomCode)
+          && exists(/databases/$(database)/documents/rooms/$(roomCode));
+
+        allow create: if isValidRoomCode(roomCode)
+          && isValidId(actionId)
+          && isValidRoomAction(incoming(), actionId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/rooms/$(roomCode))
+          && exists(/databases/$(database)/documents/rooms/$(roomCode)/players/$(incoming().playerId));
+
+        allow update: if false;
+
+        allow delete: if isValidRoomCode(roomCode)
+          && isValidId(actionId)
+          && exists(/databases/$(database)/documents/rooms/$(roomCode));
+      }
+    }
+  }
+}

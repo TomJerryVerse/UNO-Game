@@ -1,0 +1,215 @@
+// Official Free4Talk App Store postMessage SDK adapter.
+// Works seamlessly inside https://www.free4talk.com voice rooms AND safely standalone in any browser.
+
+import type { CardColor, Difficulty, GameState } from '../game/types';
+
+export const F4T_PARENT_ORIGIN = 'https://www.free4talk.com';
+
+export type F4TDisplayMode = 'NORMAL' | 'MINIMIZED';
+
+export interface F4TUser {
+  id: string;
+  role?: 'OWNER' | 'GUEST' | string;
+  name?: string;
+}
+
+export interface F4TLobbyPlayer {
+  id: string;
+  name: string;
+  avatarColor: string;
+  isHost: boolean;
+  f4tUserId?: string;
+}
+
+export type RoomPayload =
+  | { type: 'PLAYER_JOIN'; actionId: string; player: F4TLobbyPlayer }
+  | { type: 'PLAYER_LEAVE'; actionId: string; playerId: string }
+  | { type: 'REQ_LOBBY_STATE'; actionId: string; requesterId: string }
+  | {
+      type: 'LOBBY_SYNC';
+      actionId: string;
+      players: F4TLobbyPlayer[];
+      fillWithBots: boolean;
+      difficulty: Difficulty;
+      maxPlayers?: number;
+      status?: 'waiting' | 'playing';
+      reset?: boolean;
+      hostId: string;
+    }
+  | {
+      type: 'LOBBY_SETTINGS';
+      actionId: string;
+      fillWithBots: boolean;
+      difficulty: Difficulty;
+      maxPlayers?: number;
+    }
+  | { type: 'START_MATCH'; actionId: string; state: GameState }
+  | { type: 'STATE_SYNC'; actionId: string; state: GameState }
+  | { type: 'REQ_PLAY_CARD'; actionId: string; playerId: string; cardId: string; chosenColor?: CardColor }
+  | { type: 'REQ_DRAW_CARD'; actionId: string; playerId: string }
+  | { type: 'REQ_PASS_TURN'; actionId: string; playerId: string }
+  | { type: 'REQ_CALL_UNO'; actionId: string; playerId: string }
+  | { type: 'REQ_CATCH_UNO'; actionId: string; catcherId: string; targetId: string }
+  | { type: 'REQ_REMATCH'; actionId: string; playerId: string };
+
+export interface F4TState {
+  inFree4Talk: boolean;
+  me: F4TUser | null;
+  participants: F4TUser[];
+  displayMode: F4TDisplayMode;
+}
+
+export type F4TListener = {
+  onStateChange?: (state: F4TState) => void;
+  onDisplayMode?: (mode: F4TDisplayMode) => void;
+  onMessage?: (fromId: string, payload: RoomPayload) => void;
+};
+
+class Free4TalkSDK {
+  private readySent = false;
+  private initialized = false;
+  private state: F4TState = {
+    inFree4Talk: false,
+    me: null,
+    participants: [],
+    displayMode: 'NORMAL',
+  };
+  private listeners = new Set<F4TListener>();
+  private boundHandler: ((event: MessageEvent) => void) | null = null;
+
+  public getState(): F4TState {
+    return this.state;
+  }
+
+  public init(): void {
+    if (this.initialized || typeof window === 'undefined') return;
+    this.initialized = true;
+
+    this.boundHandler = (event: MessageEvent) => {
+      // Accept messages from Free4Talk parent origin (or same-origin dev testing)
+      if (event.origin !== F4T_PARENT_ORIGIN && event.source !== window.parent) {
+        return;
+      }
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+
+      const cmd = data.cmd as string | undefined;
+      if (cmd === 'ME' && data.data && data.data.id) {
+        const user: F4TUser = {
+          id: String(data.data.id),
+          role: data.data.role,
+          name: typeof data.data.name === 'string' ? data.data.name : undefined,
+        };
+        this.state = {
+          ...this.state,
+          inFree4Talk: true,
+          me: user,
+        };
+        this.emitState();
+      } else if (cmd === 'PARTICIPANT_LIST' && Array.isArray(data.data)) {
+        const list: F4TUser[] = data.data
+          .filter((item: unknown): item is { id: string; role?: string; name?: string } =>
+            Boolean(item && typeof item === 'object' && 'id' in item)
+          )
+          .map((item: { id: string; role?: string; name?: string }) => ({
+            id: String(item.id),
+            role: item.role,
+            name: typeof item.name === 'string' ? item.name : undefined,
+          }));
+        this.state = {
+          ...this.state,
+          inFree4Talk: true,
+          participants: list,
+        };
+        this.emitState();
+      } else if (cmd === 'DISPLAY_MODE') {
+        const mode: F4TDisplayMode = data.data === 'MINIMIZED' ? 'MINIMIZED' : 'NORMAL';
+        this.state = {
+          ...this.state,
+          displayMode: mode,
+        };
+        this.listeners.forEach((l) => l.onDisplayMode?.(mode));
+        this.emitState();
+      } else if (cmd === 'MESSAGE' && data.data) {
+        const fromId = String(data.from || data.data.from || '');
+        const payload = (data.data.payload ?? data.data) as RoomPayload;
+        if (payload && typeof payload === 'object' && 'type' in payload) {
+          this.listeners.forEach((l) => l.onMessage?.(fromId, payload));
+        }
+      }
+    };
+
+    window.addEventListener('message', this.boundHandler);
+
+    // Send READY exactly once per Free4Talk protocol
+    if (!this.readySent && window.parent && window.parent !== window) {
+      this.readySent = true;
+      try {
+        window.parent.postMessage({ cmd: 'READY' }, F4T_PARENT_ORIGIN);
+      } catch {
+        // Standalone fallback outside Free4Talk
+      }
+    }
+  }
+
+  public subscribe(listener: F4TListener): () => void {
+    this.listeners.add(listener);
+    listener.onStateChange?.(this.state);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emitState(): void {
+    this.listeners.forEach((l) => l.onStateChange?.(this.state));
+  }
+
+  public sendTo(targetUserId: string, payload: RoomPayload, protocol: 'TCP' | 'UDP' = 'TCP'): void {
+    if (!this.state.inFree4Talk || !this.state.me) return;
+    // Never send a message to our own me.id
+    if (targetUserId === this.state.me.id) return;
+    try {
+      window.parent.postMessage(
+        {
+          cmd: 'MESSAGE',
+          protocol,
+          to: targetUserId,
+          data: payload,
+        },
+        F4T_PARENT_ORIGIN
+      );
+    } catch {
+      // Ignore postMessage failure outside Free4Talk
+    }
+  }
+
+  public broadcast(payload: RoomPayload, protocol: 'TCP' | 'UDP' = 'TCP'): void {
+    if (!this.state.inFree4Talk || !this.state.me) return;
+    for (const participant of this.state.participants) {
+      if (participant.id !== this.state.me.id) {
+        this.sendTo(participant.id, payload, protocol);
+      }
+    }
+  }
+
+  public isHost(): boolean {
+    if (!this.state.inFree4Talk || !this.state.me) return true;
+    if (this.state.me.role === 'OWNER') return true;
+    // Deterministic host election: lowest participant ID if no explicit OWNER
+    const hasOwner = this.state.participants.some((p) => p.role === 'OWNER');
+    if (hasOwner) return false;
+    const sorted = [...this.state.participants].sort((a, b) => a.id.localeCompare(b.id));
+    return sorted.length === 0 || sorted[0].id === this.state.me.id;
+  }
+
+  public getAvatarIframeUrl(userId: string): string {
+    return `${F4T_PARENT_ORIGIN}/app/avatar/${encodeURIComponent(userId)}`;
+  }
+
+  public getDisplayName(user: F4TUser, fallbackIndex = 1): string {
+    if (user.name && user.name.trim().length > 0) return user.name.trim().slice(0, 12);
+    return `Player ${fallbackIndex}`;
+  }
+}
+
+export const f4tSdk = new Free4TalkSDK();

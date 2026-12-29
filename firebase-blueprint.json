@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Online UNO game room identified by a 6-character invite code.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z2-9]{6}$",
+          "description": "Six-character invite/join code."
+        },
+        "hostId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Player ID of the room host."
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Display name of the host."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "playing", "finished"],
+          "description": "Current room lifecycle state."
+        },
+        "fillWithBots": {
+          "type": "boolean",
+          "description": "Whether AI bots fill remaining seats up to 4 when the host starts."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["easy", "normal", "pro"],
+          "description": "Bot difficulty when bots fill empty seats."
+        },
+        "maxPlayers": {
+          "type": "integer",
+          "description": "Maximum players allowed at the table (2 to 4)."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Monotonic game state revision number."
+        },
+        "gameState": {
+          "type": "object",
+          "description": "Authoritative UNO match state map (null while waiting)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last room update."
+        }
+      },
+      "required": [
+        "code",
+        "hostId",
+        "hostName",
+        "status",
+        "fillWithBots",
+        "difficulty",
+        "maxPlayers",
+        "version",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "A participant joined in a game room lobby (zero PII stored).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "avatarColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "isHost": {
+          "type": "boolean"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "avatarColor", "isHost", "joinedAt"]
+    },
+    "RoomAction": {
+      "title": "RoomAction",
+      "description": "Move request sent by a guest player for the host to apply authoritatively.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["play", "draw", "pass", "uno", "catch", "rematch"]
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "cardId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "chosenColor": {
+          "type": "string",
+          "enum": ["red", "yellow", "green", "blue"]
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "type", "playerId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Game room document keyed by 6-character invite code."
+    },
+    "/rooms/{roomCode}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/RoomPlayer" },
+      "description": "Players currently in the room lobby."
+    },
+    "/rooms/{roomCode}/actions/{actionId}": {
+      "schema": { "$ref": "#/entities/RoomAction" },
+      "description": "Player action queue processed authoritatively by the host."
+    }
+  }
+}
