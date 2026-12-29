@@ -162,7 +162,7 @@ class Free4TalkSDK {
         this.listeners.forEach((l) => l.onDisplayMode?.(mode));
         this.emitState();
       } else if (cmd === 'MESSAGE' && data.data) {
-        const fromId = String(data.from || data.data.from || data.sender || '');
+        const fromId = String(data.from || data.fromId || data.sender || data.data.from || '');
         const payload = (data.data.payload ?? data.data) as RoomPayload;
         if (payload && typeof payload === 'object' && 'type' in payload) {
           this.listeners.forEach((l) => l.onMessage?.(fromId, payload));
@@ -245,13 +245,13 @@ class Free4TalkSDK {
     return ownerId === this.state.me.id;
   }
 
-  public isFromOwner(fromId: string): boolean {
+  public isFromOwner(fromId: string, claimedOwnerId?: string): boolean {
     if (!this.state.inFree4Talk) return false;
     const ownerId = this.getOwnerId();
     if (!ownerId) return false;
-    // Allow when parent omits `from` field in certain embedded test harnesses
-    if (!fromId) return true;
-    return fromId === ownerId;
+    if (fromId) return fromId === ownerId;
+    if (claimedOwnerId) return claimedOwnerId === ownerId;
+    return true;
   }
 
   public getAvatarIframeUrl(userId: string): string {

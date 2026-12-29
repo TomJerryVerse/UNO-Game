@@ -991,6 +991,8 @@ function UnoGameShell() {
       f4tSdk.broadcast({ type: 'PLAYER_LEAVE', actionId: makeActionId(), playerId: myId }, 'TCP');
       setInF4tLobby(false);
       setF4tExitedLobbyToSolo(true);
+      f4tOwnerSeededRef.current = false;
+      f4tGuestJoinedRef.current = false;
       setF4tLobbyPlayers((prev) => {
         const next = prev.filter((p) => p.id !== myId);
         if (next.length === 0) setF4tLobbyStatus('waiting');
@@ -1029,7 +1031,7 @@ function UnoGameShell() {
           f4tLobbyPlayersRef.current = nextList;
           setF4tLobbyPlayers(nextList);
           soundEngine.playCardSnap();
-          broadcastF4tLobby(nextList, 'waiting', f4tMaxPlayersRef.current, f4tFillWithBotsRef.current);
+          broadcastF4tLobby(nextList, f4tLobbyStatusRef.current, f4tMaxPlayersRef.current, f4tFillWithBotsRef.current);
         } else {
           const ownerUserId = f4tSdk.getOwnerId();
           const req: RoomPayload = {
@@ -1277,6 +1279,7 @@ function UnoGameShell() {
 
         if (payload.type === 'REQ_SELECT_SEAT') {
           if (!amOwner) return;
+          if (f4tLobbyStatusRef.current === 'playing' && gameStateRef.current.phase !== 'title') return;
           const nextList = assignSeatAuthoritative(
             f4tLobbyPlayersRef.current,
             payload.playerId,
@@ -1288,7 +1291,12 @@ function UnoGameShell() {
           );
           f4tLobbyPlayersRef.current = nextList;
           setF4tLobbyPlayers(nextList);
-          broadcastF4tLobby(nextList, 'waiting', f4tMaxPlayersRef.current, f4tFillWithBotsRef.current);
+          broadcastF4tLobby(
+            nextList,
+            f4tLobbyStatusRef.current,
+            f4tMaxPlayersRef.current,
+            f4tFillWithBotsRef.current
+          );
           return;
         }
 
@@ -1311,7 +1319,8 @@ function UnoGameShell() {
         }
 
         if (payload.type === 'REQ_LOBBY_STATE') {
-          if (amOwner && fromId) {
+          if (amOwner) {
+            const target = fromId || undefined;
             const status: 'waiting' | 'playing' =
               gameStateRef.current.mode === 'room' && gameStateRef.current.phase !== 'title'
                 ? 'playing'
@@ -1321,17 +1330,23 @@ function UnoGameShell() {
               status,
               f4tMaxPlayersRef.current,
               f4tFillWithBotsRef.current,
-              fromId
+              target
             );
             if (status === 'playing') {
-              f4tSdk.sendTo(fromId, { type: 'STATE_SYNC', actionId: makeActionId(), state: gameStateRef.current }, 'TCP');
+              const stateMsg: RoomPayload = {
+                type: 'STATE_SYNC',
+                actionId: makeActionId(),
+                state: gameStateRef.current,
+              };
+              if (target) f4tSdk.sendTo(target, stateMsg, 'TCP');
+              else f4tSdk.broadcast(stateMsg, 'TCP');
             }
           }
           return;
         }
 
         if (payload.type === 'LOBBY_SYNC') {
-          if (!f4tSdk.isFromOwner(fromId)) return;
+          if (!f4tSdk.isFromOwner(fromId, payload.ownerId)) return;
           setF4tLobbyPlayers((prev) => {
             const next = payload.reset
               ? [...payload.players].slice(0, 4)
@@ -1369,7 +1384,7 @@ function UnoGameShell() {
         }
 
         if (payload.type === 'RETURN_TO_LOBBY') {
-          if (!f4tSdk.isFromOwner(fromId)) return;
+          if (!f4tSdk.isFromOwner(fromId, payload.ownerId)) return;
           setPendingWildCard(null);
           setRoundSummary(null);
           setF4tLobbyStatus('waiting');
@@ -1474,7 +1489,7 @@ function UnoGameShell() {
 
   const handleCardTap = useCallback(
     (card: Card) => {
-      if (gameState.phase !== 'playing') return;
+      if (gameState.phase !== 'playing' || isSpectator) return;
       soundEngine.unlock();
       const current = gameState.players[gameState.currentPlayerIndex];
       if (!current || current.id !== myPlayerId) return;
@@ -1490,7 +1505,7 @@ function UnoGameShell() {
         executePlay(myPlayerId, card.id);
       }
     },
-    [dispatchAction, executePlay, gameState, myPlayerId]
+    [dispatchAction, executePlay, gameState, isSpectator, myPlayerId]
   );
 
   const handlePickWildColor = useCallback(
@@ -1506,7 +1521,7 @@ function UnoGameShell() {
   );
 
   const handleDrawTap = useCallback(() => {
-    if (gameState.phase !== 'playing') return;
+    if (gameState.phase !== 'playing' || isSpectator) return;
     soundEngine.unlock();
     const current = gameState.players[gameState.currentPlayerIndex];
     if (!current || current.id !== myPlayerId) return;
@@ -1519,7 +1534,7 @@ function UnoGameShell() {
     if (!dispatchAction({ type: 'draw', playerId: myPlayerId })) {
       executeDraw(myPlayerId);
     }
-  }, [dispatchAction, executeDraw, executePass, gameState, myPlayerId]);
+  }, [dispatchAction, executeDraw, executePass, gameState, isSpectator, myPlayerId]);
 
   const handleUnoTap = useCallback(() => {
     if (gameState.phase !== 'playing' || isSpectator) return;
