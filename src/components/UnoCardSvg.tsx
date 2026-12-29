@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import type { Card, CardColor, CardSuit } from '../game/types';
 
 export const SUIT_PALETTE: Record<
@@ -67,6 +67,7 @@ interface UnoCardSvgProps {
   faceDown?: boolean;
   className?: string;
   chosenColor?: CardColor;
+  highlight?: boolean;
 }
 
 function cornerSymbol(value: Card['value']): string {
@@ -308,7 +309,11 @@ export const UnoCardSvg: React.FC<UnoCardSvgProps> = ({
   faceDown = false,
   className = '',
   chosenColor,
+  highlight = false,
 }) => {
+  const rawUid = useId();
+  const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
+
   if (faceDown || !card) {
     return (
       <svg
@@ -368,25 +373,79 @@ export const UnoCardSvg: React.FC<UnoCardSvgProps> = ({
   const isWild = card.color === 'wild';
   const rimColor = chosenColor ? SUIT_PALETTE[chosenColor].main : '#FFF9EE';
 
+  const glossId = `uno-gloss-${uid}`;
+  const innerClipId = `uno-clip-${uid}`;
+  const haloGlowId = `uno-halo-${uid}`;
+
   return (
     <svg
       viewBox="0 0 100 144"
+      overflow={highlight ? 'visible' : 'hidden'}
       className={`block w-full h-full select-none ${className}`}
       aria-hidden="true"
     >
-      {/* Crisp white card stock with dark ink outline */}
-      <rect x="2" y="2" width="96" height="140" rx="13" fill={rimColor} stroke="#14161C" strokeWidth="4" />
+      <defs>
+        <clipPath id={innerClipId}>
+          <rect x="8.5" y="8.5" width="83" height="127" rx="9" />
+        </clipPath>
+        <linearGradient id={glossId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.34" />
+          <stop offset="30%" stopColor="#FFFFFF" stopOpacity="0.14" />
+          <stop offset="48%" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.14" />
+        </linearGradient>
+        {highlight && (
+          <linearGradient id={haloGlowId} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#FFF0A8" />
+            <stop offset="50%" stopColor="#FFD859" />
+            <stop offset="100%" stopColor="#F2A900" />
+          </linearGradient>
+        )}
+      </defs>
+
+      {/* Smooth contour-hugging golden halo for playable hand cards */}
+      {highlight && (
+        <rect
+          x="0.5"
+          y="0.5"
+          width="99"
+          height="143"
+          rx="14.5"
+          fill="none"
+          stroke={`url(#${haloGlowId})`}
+          strokeWidth="3.6"
+        />
+      )}
+
+      {/* Solid opaque card stock with dark ink outline */}
+      <rect x="2" y="2" width="96" height="140" rx="13" fill={rimColor} stroke="#14161C" strokeWidth="3.8" />
+      {/* Subtle inner bevel along the bottom of the cream frame */}
+      <rect
+        x="5.5"
+        y="5.5"
+        width="89"
+        height="133"
+        rx="10.5"
+        fill="none"
+        stroke="rgba(20,22,28,0.08)"
+        strokeWidth="1.2"
+      />
       {/* Inner color field */}
       <rect x="8.5" y="8.5" width="83" height="127" rx="9" fill={pal.main} />
-      {/* Subtle top sheen stripe for tactile gloss */}
-      <path d="M17 8.5 H83 A8.5 8.5 0 0 1 91.5 17 V42 Q50 56 8.5 42 V17 A8.5 8.5 0 0 1 17 8.5 Z" fill={pal.light} opacity="0.26" />
-      {/* Subtle inner pattern corner arcs */}
-      {!isWild && (
-        <g opacity="0.16">
-          <circle cx="88" cy="12" r="24" fill={pal.deep} />
-          <circle cx="12" cy="132" r="24" fill={pal.deep} />
-        </g>
-      )}
+      {/* Clipped inner sheen & subtle corner tone arcs */}
+      <g clipPath={`url(#${innerClipId})`}>
+        {!isWild && (
+          <g opacity="0.18">
+            <circle cx="90" cy="10" r="26" fill={pal.deep} />
+            <circle cx="10" cy="134" r="26" fill={pal.deep} />
+          </g>
+        )}
+        <path
+          d="M8.5 8.5 H91.5 V46 Q50 62 8.5 46 Z"
+          fill={pal.light}
+          opacity="0.22"
+        />
+      </g>
       {/* Classic tilted cream oval stage */}
       <ellipse
         cx="50"
@@ -414,6 +473,11 @@ export const UnoCardSvg: React.FC<UnoCardSvgProps> = ({
           <ColorShapeMark color={card.color} size={22} />
         </g>
       )}
+      {/* Crisp diagonal laminated gloss sheen over inner card face */}
+      <g clipPath={`url(#${innerClipId})`} pointerEvents="none">
+        <polygon points="8.5,8.5 64,8.5 8.5,78" fill="#FFFFFF" opacity="0.16" />
+        <rect x="8.5" y="8.5" width="83" height="127" rx="9" fill={`url(#${glossId})`} />
+      </g>
     </svg>
   );
 };

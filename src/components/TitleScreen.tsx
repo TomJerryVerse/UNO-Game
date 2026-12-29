@@ -1,6 +1,5 @@
 import React from 'react';
 import type { GameMode, PlayerCount, ProgressData } from '../game/types';
-import { getRankTitle, getTotalStars } from '../game/progress';
 import type { F4TState } from '../free4talk/sdk';
 import type { OnlinePlayer } from '../firebase/roomService';
 import { UnoCardSvg } from './UnoCardSvg';
@@ -8,13 +7,10 @@ import {
   BookOpen,
   Bot,
   Crown,
-  Flame,
-  Info,
   Music,
   Play,
   Plus,
   Star,
-  Trophy,
   UserRound,
   Users,
   Volume2,
@@ -46,15 +42,13 @@ interface TitleScreenProps {
   onToggleMute: () => void;
   onToggleMusic: () => void;
   onOpenRules: () => void;
-  onOpenTrophies: () => void;
-  onOpenPublishGuide: () => void;
 }
 
 const DEMO_CARDS = [
-  { id: 't1', color: 'blue' as const, value: 'reverse' as const, cls: 'left-[3%] top-[18%] sm:left-[7%] sm:top-[20%] w-[72px] sm:w-[116px]', r: '-18deg', delay: '0s' },
-  { id: 't2', color: 'yellow' as const, value: '7' as const, cls: 'left-[7%] bottom-[13%] sm:left-[12%] sm:bottom-[16%] w-[68px] sm:w-[108px]', r: '-9deg', delay: '0.7s' },
-  { id: 't3', color: 'wild' as const, value: 'wild4' as const, cls: 'right-[4%] top-[16%] sm:right-[8%] sm:top-[19%] w-[74px] sm:w-[122px]', r: '17deg', delay: '0.35s' },
-  { id: 't4', color: 'green' as const, value: 'skip' as const, cls: 'right-[6%] bottom-[14%] sm:right-[11%] sm:bottom-[16%] w-[70px] sm:w-[110px]', r: '10deg', delay: '1.1s' },
+  { id: 't1', color: 'blue' as const, value: 'reverse' as const, cls: 'left-[2%] top-[14%] sm:left-[7%] sm:top-[20%] w-[56px] sm:w-[116px]', r: '-18deg', delay: '0s' },
+  { id: 't2', color: 'yellow' as const, value: '7' as const, cls: 'left-[4%] bottom-[10%] sm:left-[12%] sm:bottom-[16%] w-[54px] sm:w-[108px]', r: '-9deg', delay: '0.7s' },
+  { id: 't3', color: 'wild' as const, value: 'wild4' as const, cls: 'right-[2%] top-[13%] sm:right-[8%] sm:top-[19%] w-[58px] sm:w-[122px]', r: '17deg', delay: '0.35s' },
+  { id: 't4', color: 'green' as const, value: 'skip' as const, cls: 'right-[4%] bottom-[11%] sm:right-[11%] sm:bottom-[16%] w-[54px] sm:w-[110px]', r: '10deg', delay: '1.1s' },
 ];
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -75,11 +69,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onToggleMute,
   onToggleMusic,
   onOpenRules,
-  onOpenTrophies,
-  onOpenPublishGuide,
 }) => {
-  const totalStars = getTotalStars(progress);
-  const rankTitle = getRankTitle(progress.totalWins);
   const modeStarCount = (count: PlayerCount) =>
     progress.starsByMode[count === 2 ? '2p' : count === 3 ? '3p' : '4p'] ?? 0;
 
@@ -91,7 +81,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   );
 
   return (
-    <div className="felt-table relative flex h-full w-full flex-col items-center justify-between overflow-y-auto overflow-x-hidden px-4 py-3 sm:py-5">
+    <div className="felt-table safe-screen-pad relative flex h-full w-full flex-col items-center justify-between overflow-y-auto overflow-x-hidden sm:px-4 sm:py-5">
       {/* Decorative subtle table ring */}
       <div
         className="pointer-events-none absolute left-1/2 top-1/2 h-[340px] w-[340px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#FFF9EE]/10 sm:h-[540px] sm:w-[540px]"
@@ -112,21 +102,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {/* Top utility strip */}
-      <div className="relative z-10 flex w-full max-w-[960px] items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-bold text-[#FFF9EE]/90">
-          <span className="inline-flex items-center gap-1 tabular-nums">
-            <Star className="h-4 w-4 fill-[#F4BE2A] text-[#F4BE2A]" />
-            {totalStars}
-          </span>
-          <span aria-hidden="true" className="opacity-45">·</span>
-          <span className="inline-flex items-center gap-1 tabular-nums">
-            <Flame className="h-4 w-4 fill-[#FF7B54] text-[#FF7B54]" />
-            {progress.winStreak}
-          </span>
-          <span aria-hidden="true" className="hidden sm:inline opacity-45">·</span>
-          <span className="hidden sm:inline text-[#FFD859]">{rankTitle}</span>
-        </div>
-
+      <div className="relative z-10 flex w-full max-w-[960px] items-center justify-end gap-2">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -136,22 +112,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           >
             <BookOpen className="h-4 w-4 text-[#169C54]" />
             <span>Rules</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenTrophies}
-            aria-label="Trophies and Badges"
-            className="tactile-btn flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#14161C] bg-[#FFF9EE] text-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#FFE9B0]"
-          >
-            <Trophy className="h-4 w-4 text-[#C08A00]" />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenPublishGuide}
-            aria-label="Free4Talk Publish Guide"
-            className="tactile-btn flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#14161C] bg-[#FFF9EE] text-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#FFE9B0]"
-          >
-            <Info className="h-4 w-4 text-[#1E6FD9]" />
           </button>
           <button
             type="button"
@@ -230,7 +190,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               }}
               placeholder="Enter your name"
               autoComplete="nickname"
-              className="w-full rounded-xl border-2 border-[#14161C] bg-[#FFF9EE] px-3.5 py-2.5 text-sm font-bold text-[#14161C] placeholder:text-[#8E7F6B] focus:outline-none focus:ring-3 focus:ring-[#F4BE2A]"
+              className="w-full rounded-xl border-2 border-[#14161C] bg-[#FFF9EE] px-3.5 py-2.5 text-base sm:text-sm font-bold text-[#14161C] placeholder:text-[#8E7F6B] focus:outline-none focus:ring-3 focus:ring-[#F4BE2A]"
             />
           </div>
 

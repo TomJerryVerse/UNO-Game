@@ -3,19 +3,19 @@ import type { FlyingCardAnim, GameEventBanner } from '../game/types';
 import { UnoCardSvg } from './UnoCardSvg';
 
 const ORIGIN_OFFSETS: Record<FlyingCardAnim['from'], { x: string; y: string; r: string }> = {
-  deck: { x: '-72px', y: '0px', r: '-12deg' },
-  player: { x: '0px', y: '210px', r: '14deg' },
-  top: { x: '0px', y: '-185px', r: '-16deg' },
-  left: { x: '-260px', y: '-15px', r: '-32deg' },
-  right: { x: '260px', y: '-15px', r: '32deg' },
+  deck: { x: '-58px', y: '0px', r: '-12deg' },
+  player: { x: '0px', y: '34vh', r: '14deg' },
+  top: { x: '0px', y: '-30vh', r: '-16deg' },
+  left: { x: '-36vw', y: '-15px', r: '-32deg' },
+  right: { x: '36vw', y: '-15px', r: '32deg' },
 };
 
 const TARGET_OFFSETS: Record<FlyingCardAnim['to'], { x: string; y: string; r: string }> = {
   discard: { x: '0px', y: '0px', r: '-4deg' },
-  player: { x: '0px', y: '205px', r: '10deg' },
-  top: { x: '0px', y: '-185px', r: '-8deg' },
-  left: { x: '-250px', y: '-15px', r: '-24deg' },
-  right: { x: '250px', y: '-15px', r: '24deg' },
+  player: { x: '0px', y: '33vh', r: '10deg' },
+  top: { x: '0px', y: '-30vh', r: '-8deg' },
+  left: { x: '-35vw', y: '-15px', r: '-24deg' },
+  right: { x: '35vw', y: '-15px', r: '24deg' },
 };
 
 const CONFETTI_COLORS = ['#E13B33', '#F2B705', '#169C54', '#1E6FD9', '#FFF9EE', '#FFD859'];
@@ -72,7 +72,7 @@ export const TableFxLayer: React.FC<TableFxLayerProps> = ({
       {eventBanner && (
         <div
           key={eventBanner.id}
-          className={`pop-banner fixed left-1/2 top-[17%] sm:top-[20%] z-40 px-5 py-2 rounded-xl border-[3px] border-[#14161C] shadow-[0_4px_0_#14161C] font-display font-bold text-base sm:text-xl tracking-wide whitespace-nowrap ${bannerToneClass}`}
+          className={`pop-banner fixed left-1/2 top-[16%] sm:top-[20%] z-40 max-w-[90vw] truncate px-4 sm:px-5 py-1.5 sm:py-2 rounded-xl border-[3px] border-[#14161C] shadow-[0_4px_0_#14161C] font-display font-bold text-sm sm:text-xl tracking-wide whitespace-nowrap ${bannerToneClass}`}
         >
           {eventBanner.text}
         </div>

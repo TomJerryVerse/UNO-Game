@@ -416,6 +416,22 @@ export async function leaveOnlineRoom(code: string, playerId: string): Promise<v
   }
 }
 
+export async function updatePlayerSeatColor(
+  code: string,
+  playerId: string,
+  avatarColor: string
+): Promise<void> {
+  if (!isValidRoomCode(code)) return;
+  const path = `rooms/${code}/players/${playerId}`;
+  try {
+    await updateDoc(doc(db, 'rooms', code, 'players', playerId), {
+      avatarColor,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function updateRoomSettings(
   code: string,
   currentVersion: number,

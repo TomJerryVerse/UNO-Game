@@ -32,14 +32,17 @@ export const PauseModal: React.FC<{
   onResume: () => void;
   onRestart: () => void;
   onTitle: () => void;
-}> = ({ onResume, onRestart, onTitle }) => (
+  isRoomMatch?: boolean;
+  isOwner?: boolean;
+  onBackToLobby?: () => void;
+}> = ({ onResume, onRestart, onTitle, isRoomMatch = false, isOwner = true, onBackToLobby }) => (
   <div
-    className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
+    className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/65 p-3 sm:p-4"
     role="dialog"
     aria-modal="true"
     aria-label="Game Paused"
   >
-    <div className="w-full max-w-[330px] rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-5 text-[#14161C] shadow-[0_8px_0_#14161C]">
+    <div className="my-auto max-h-[88dvh] w-full max-w-[330px] overflow-y-auto rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-4 sm:p-5 text-[#14161C] shadow-[0_8px_0_#14161C]">
       <h2 className="font-display text-3xl font-bold text-center">Paused</h2>
       <div className="mt-5 flex flex-col gap-2.5">
         <button
@@ -50,21 +53,33 @@ export const PauseModal: React.FC<{
           <Play className="h-5 w-5 fill-[#14161C]" />
           Resume
         </button>
-        <button
-          type="button"
-          onClick={onRestart}
-          className="tactile-btn flex items-center justify-center gap-2 rounded-xl border-[3px] border-[#14161C] bg-[#169C54] py-2.5 font-display text-base font-bold text-white shadow-[0_4px_0_#14161C] cursor-pointer hover:brightness-105"
-        >
-          <RotateCcw className="h-4 w-4" />
-          Restart Match
-        </button>
+        {(!isRoomMatch || isOwner) && (
+          <button
+            type="button"
+            onClick={onRestart}
+            className="tactile-btn flex items-center justify-center gap-2 rounded-xl border-[3px] border-[#14161C] bg-[#169C54] py-2.5 font-display text-base font-bold text-white shadow-[0_4px_0_#14161C] cursor-pointer hover:brightness-105"
+          >
+            <RotateCcw className="h-4 w-4" />
+            Restart Match
+          </button>
+        )}
+        {isRoomMatch && isOwner && onBackToLobby && (
+          <button
+            type="button"
+            onClick={onBackToLobby}
+            className="tactile-btn flex items-center justify-center gap-2 rounded-xl border-[3px] border-[#14161C] bg-[#1E6FD9] py-2.5 font-display text-base font-bold text-white shadow-[0_4px_0_#14161C] cursor-pointer hover:brightness-110"
+          >
+            <Home className="h-4 w-4" />
+            Back to Lobby
+          </button>
+        )}
         <button
           type="button"
           onClick={onTitle}
           className="tactile-btn flex items-center justify-center gap-2 rounded-xl border-[3px] border-[#14161C] bg-[#EFE3CA] py-2.5 font-display text-base font-bold text-[#14161C] shadow-[0_4px_0_#14161C] cursor-pointer hover:bg-[#E5D4B3]"
         >
           <Home className="h-4 w-4" />
-          Main Menu
+          {isRoomMatch ? 'Leave Room' : 'Main Menu'}
         </button>
       </div>
     </div>
@@ -76,16 +91,19 @@ export const GameOverModal: React.FC<{
   summary: RoundSummary;
   onPlayAgain: () => void;
   onTitle: () => void;
-}> = ({ summary, onPlayAgain, onTitle }) => {
+  isRoomMatch?: boolean;
+  isOwner?: boolean;
+  onBackToLobby?: () => void;
+}> = ({ summary, onPlayAgain, onTitle, isRoomMatch = false, isOwner = true, onBackToLobby }) => {
   const won = summary.winnerIsHuman;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={won ? 'Victory' : 'Round Complete'}
     >
-      <div className="w-full max-w-[380px] rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-5 text-[#14161C] shadow-[0_9px_0_#14161C]">
+      <div className="my-auto max-h-[88dvh] w-full max-w-[380px] overflow-y-auto rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-4 sm:p-5 text-[#14161C] shadow-[0_9px_0_#14161C]">
         <div className="text-center">
           <div className="mx-auto mb-2 flex items-center justify-center gap-1.5">
             {[1, 2, 3].map((s) => (
@@ -161,25 +179,41 @@ export const GameOverModal: React.FC<{
           ))}
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={onTitle}
-            className="tactile-btn flex items-center justify-center gap-1.5 rounded-xl border-[3px] border-[#14161C] bg-[#EFE3CA] py-3 font-display text-base font-bold shadow-[0_4px_0_#14161C] cursor-pointer hover:bg-[#E5D4B3]"
-          >
-            <Home className="h-4 w-4" />
-            Menu
-          </button>
-          <button
-            type="button"
-            data-start="true"
-            onClick={onPlayAgain}
-            className="tactile-btn flex items-center justify-center gap-1.5 rounded-xl border-[3px] border-[#14161C] bg-[#F4BE2A] py-3 font-display text-base font-bold shadow-[0_4px_0_#14161C] cursor-pointer hover:bg-[#FFD24A]"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Play Again
-          </button>
-        </div>
+        {isRoomMatch && !isOwner ? (
+          <div className="mt-4 flex flex-col gap-2">
+            <div className="rounded-xl border-2 border-[#14161C] bg-[#EFE3CA] px-3 py-2.5 text-center font-display text-xs font-bold text-[#5C4B38]">
+              Waiting for the room Owner to start the next round or return to lobby…
+            </div>
+            <button
+              type="button"
+              onClick={onTitle}
+              className="tactile-btn flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#14161C] bg-white py-2 font-display text-sm font-bold text-[#14161C] cursor-pointer hover:bg-[#EFE3CA]"
+            >
+              <Home className="h-4 w-4" />
+              Leave Room
+            </button>
+          </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={isRoomMatch && onBackToLobby ? onBackToLobby : onTitle}
+              className="tactile-btn flex items-center justify-center gap-1.5 rounded-xl border-[3px] border-[#14161C] bg-[#EFE3CA] py-3 font-display text-base font-bold shadow-[0_4px_0_#14161C] cursor-pointer hover:bg-[#E5D4B3]"
+            >
+              <Home className="h-4 w-4" />
+              {isRoomMatch && onBackToLobby ? 'Lobby' : 'Menu'}
+            </button>
+            <button
+              type="button"
+              data-start="true"
+              onClick={onPlayAgain}
+              className="tactile-btn flex items-center justify-center gap-1.5 rounded-xl border-[3px] border-[#14161C] bg-[#F4BE2A] py-3 font-display text-base font-bold shadow-[0_4px_0_#14161C] cursor-pointer hover:bg-[#FFD24A]"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Play Again
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -411,12 +445,12 @@ const RULE_CARDS = [
 
 export const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   <div
-    className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+    className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-3 sm:p-4"
     role="dialog"
     aria-modal="true"
     aria-label="Game Rules"
   >
-    <div className="relative max-h-[88vh] w-full max-w-[460px] overflow-y-auto rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-5 text-[#14161C] shadow-[0_8px_0_#14161C]">
+    <div className="relative my-auto max-h-[88dvh] w-full max-w-[460px] overflow-y-auto rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-4 sm:p-5 text-[#14161C] shadow-[0_8px_0_#14161C]">
       <button
         type="button"
         onClick={onClose}

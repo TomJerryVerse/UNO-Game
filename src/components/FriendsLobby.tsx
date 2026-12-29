@@ -1,51 +1,122 @@
 import React, { useState } from 'react';
 import type { PlayerCount } from '../game/types';
 import type { OnlinePlayer } from '../firebase/roomService';
-import { f4tSdk } from '../free4talk/sdk';
+import { f4tSdk, UNO_SEAT_ROLES } from '../free4talk/sdk';
+import { ColorShapeMark } from './UnoCardSvg';
 import {
+  BookOpen,
   Bot,
   Check,
   Crown,
+  Eye,
+  Lock,
   LogOut,
   Play,
   Share2,
+  UserRound,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 
+export interface LobbySeatPlayer extends OnlinePlayer {
+  seatIndex?: number | null;
+}
+
 interface FriendsLobbyProps {
-  players: OnlinePlayer[];
+  players: LobbySeatPlayer[];
   myPlayerId: string;
+  myName: string;
   hostId: string;
   isHost: boolean;
   maxPlayers: PlayerCount;
   fillWithBots: boolean;
   inFree4Talk: boolean;
+  muted?: boolean;
+  onChangeName?: (name: string) => void;
+  onSelectSeat: (seatIndex: number | null) => void;
   onStartMatch: () => void;
   onChangeMaxPlayers: (count: PlayerCount) => void;
   onToggleFillBots: () => void;
+  onOpenRules?: () => void;
+  onToggleMute?: () => void;
   onLeave: () => void;
+}
+
+function resolveSeatMap(
+  players: LobbySeatPlayer[],
+  maxPlayers: PlayerCount
+): Map<number, LobbySeatPlayer> {
+  const map = new Map<number, LobbySeatPlayer>();
+  const unassigned: LobbySeatPlayer[] = [];
+
+  for (const p of players) {
+    if (
+      typeof p.seatIndex === 'number' &&
+      p.seatIndex >= 0 &&
+      p.seatIndex < maxPlayers &&
+      !map.has(p.seatIndex)
+    ) {
+      map.set(p.seatIndex, p);
+    } else if (p.seatIndex === undefined) {
+      unassigned.push(p);
+    }
+  }
+
+  // Fallback for standalone Firestore players whose chosen seat is encoded by avatarColor
+  for (const p of unassigned) {
+    const colorMatch = UNO_SEAT_ROLES.find(
+      (role) => role.index < maxPlayers && role.hex.toUpperCase() === p.avatarColor.toUpperCase()
+    );
+    if (colorMatch && !map.has(colorMatch.index)) {
+      map.set(colorMatch.index, p);
+      continue;
+    }
+    const open = UNO_SEAT_ROLES.find((r) => r.index < maxPlayers && !map.has(r.index));
+    if (open) {
+      map.set(open.index, p);
+    }
+  }
+
+  return map;
 }
 
 export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
   players,
   myPlayerId,
+  myName,
   hostId,
   isHost,
   maxPlayers,
   fillWithBots,
   inFree4Talk,
+  muted = false,
+  onChangeName,
+  onSelectSeat,
   onStartMatch,
   onChangeMaxPlayers,
   onToggleFillBots,
+  onOpenRules,
+  onToggleMute,
   onLeave,
 }) => {
   const [shared, setShared] = useState(false);
 
-  const hostPlayer = players.find((p) => p.id === hostId) ?? players[0];
-  const hostName = hostPlayer?.name ?? 'Host';
-  const targetSeats = Math.max(maxPlayers, players.length);
-  const canHostStart = isHost && (players.length >= 2 || (fillWithBots && targetSeats >= 2));
-  const emptySeats = Math.max(0, targetSeats - players.length);
+  const seatMap = resolveSeatMap(players, maxPlayers);
+  const seatedPlayers = Array.from(seatMap.values());
+  const seatedIds = new Set(seatedPlayers.map((p) => p.id));
+  const spectators = players.filter((p) => !seatedIds.has(p.id));
+
+  const myPlayer = players.find((p) => p.id === myPlayerId);
+  let mySeatIndex: number | null = null;
+  seatMap.forEach((p, idx) => {
+    if (p.id === myPlayerId) mySeatIndex = idx;
+  });
+
+  const ownerPlayer = players.find((p) => p.id === hostId) ?? players.find((p) => p.isHost) ?? players[0];
+  const ownerName = ownerPlayer?.name ?? (isHost ? myName || 'You' : 'Owner');
+  const activeRoles = UNO_SEAT_ROLES.slice(0, maxPlayers);
+  const canOwnerStart = isHost && (seatedPlayers.length >= 2 || (fillWithBots && maxPlayers >= 2));
 
   const handleShare = () => {
     const shareUrl = `${window.location.origin}${window.location.pathname}`;
@@ -58,12 +129,11 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
       navigator
         .share({
           title: 'UNO — Join My Room',
-          text: `${hostName} created a UNO room! Open & tap Join Room.`,
+          text: `${ownerName} opened a UNO room! Open & pick a seat.`,
           url: shareUrl,
         })
         .then(done)
         .catch(() => {
-          // fallback copy if share cancelled/blocked inside iframe
           if (navigator.clipboard?.writeText) {
             navigator.clipboard.writeText(shareUrl).then(done).catch(() => {});
           }
@@ -95,8 +165,8 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
   };
 
   return (
-    <div className="felt-table relative flex h-full w-full flex-col items-center justify-center overflow-y-auto px-4 py-5">
-      <div className="w-full max-w-[430px] rounded-2xl border-[3px] border-[#14161C] bg-[#0B3A2F]/95 p-5 shadow-[0_10px_0_rgba(0,0,0,0.45)]">
+    <div className="felt-table safe-screen-pad relative flex h-full w-full flex-col items-center overflow-y-auto overflow-x-hidden sm:px-4 sm:py-5">
+      <div className="my-auto w-full max-w-[460px] rounded-2xl border-[3px] border-[#14161C] bg-[#0B3A2F]/95 p-3.5 sm:p-5 shadow-[0_10px_0_rgba(0,0,0,0.45)]">
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -104,15 +174,43 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
               <Users className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <h1 className="truncate font-display text-xl font-bold leading-tight text-[#FFF9EE]">
-                {inFree4Talk ? 'Free4Talk Room' : 'Live Lobby'}
+              <h1 className="truncate font-display text-lg sm:text-xl font-bold leading-tight text-[#FFF9EE]">
+                {inFree4Talk ? 'Shared Room Lobby' : 'Live Lobby'}
               </h1>
-              <p className="text-[11px] font-semibold text-[#FFF9EE]/75">
-                {players.length}/{targetSeats} joined · {isHost ? 'You are the Host' : `Hosted by ${hostName}`}
+              <p className="truncate text-[11px] font-semibold text-[#FFF9EE]/80">
+                {seatedPlayers.length}/{maxPlayers} seated ·{' '}
+                <span className="text-[#FFD859]">
+                  {isHost ? 'You are the Owner' : `Owner: ${ownerName}`}
+                </span>
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+
+          <div className="flex shrink-0 items-center gap-1">
+            {onOpenRules && (
+              <button
+                type="button"
+                onClick={onOpenRules}
+                aria-label="Game Rules"
+                title="Rules"
+                className="tactile-btn flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#14161C] bg-[#FFF9EE] text-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#FFE9B0]"
+              >
+                <BookOpen className="h-4 w-4 text-[#169C54]" />
+              </button>
+            )}
+            {onToggleMute && (
+              <button
+                type="button"
+                onClick={onToggleMute}
+                aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+                title={muted ? 'Unmute' : 'Mute'}
+                className={`tactile-btn flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer ${
+                  muted ? 'bg-[#E13B33] text-white' : 'bg-[#FFF9EE] text-[#14161C] hover:bg-[#FFE9B0]'
+                }`}
+              >
+                {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+            )}
             {!inFree4Talk && (
               <button
                 type="button"
@@ -121,13 +219,14 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                 className="tactile-btn flex h-9 items-center justify-center gap-1 rounded-xl border-2 border-[#14161C] bg-[#1E6FD9] px-2.5 text-xs font-bold text-white shadow-[0_3px_0_#14161C] cursor-pointer hover:brightness-110"
               >
                 {shared ? <Check className="h-3.5 w-3.5" /> : <Share2 className="h-3.5 w-3.5" />}
-                <span>{shared ? 'Copied!' : 'Share'}</span>
+                <span className="hidden sm:inline">{shared ? 'Copied!' : 'Share'}</span>
               </button>
             )}
             <button
               type="button"
               onClick={onLeave}
-              aria-label="Leave Room"
+              aria-label={inFree4Talk ? 'Solo Practice / Menu' : 'Leave Room'}
+              title={inFree4Talk ? 'Solo Practice / Menu' : 'Leave Room'}
               className="tactile-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-[#14161C] bg-[#E13B33] text-white shadow-[0_3px_0_#14161C] cursor-pointer hover:brightness-110"
             >
               <LogOut className="h-4 w-4" />
@@ -135,116 +234,207 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
           </div>
         </div>
 
-        {/* Live Seats */}
-        <div className="mt-4">
-          <div className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#FFF9EE]/75">
-            <span>Players at Table</span>
-            <span className="text-[#FFD859]">
-              {targetSeats} Players
-            </span>
+        {/* Inline Display Name */}
+        {onChangeName && (
+          <div className="mt-3 flex items-center gap-2 rounded-xl border-2 border-[#14161C] bg-[#072821] px-2.5 py-2">
+            <UserRound className="h-4 w-4 shrink-0 text-[#FFD859]" />
+            <label htmlFor="lobby-name-input" className="sr-only">
+              Your Display Name
+            </label>
+            <input
+              id="lobby-name-input"
+              type="text"
+              maxLength={16}
+              value={myName}
+              onChange={(e) => onChangeName(e.target.value)}
+              placeholder="Your name"
+              className="min-w-0 flex-1 bg-transparent text-base sm:text-sm font-bold text-[#FFF9EE] placeholder:text-[#FFF9EE]/40 focus:outline-none"
+            />
+            {isHost && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#F4BE2A] px-1.5 py-0.5 text-[10px] font-bold text-[#14161C]">
+                <Crown className="h-3 w-3 fill-[#14161C]" />
+                Owner
+              </span>
+            )}
           </div>
+        )}
+
+        {/* Role / Seat Selection Grid */}
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#FFF9EE]/80">
+            <span>Pick Your UNO Seat</span>
+            <span className="text-[#FFD859]">{maxPlayers}P Table</span>
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
-            {players.map((p) => {
-              const isMe = p.id === myPlayerId;
-              const isSeatHost = p.id === hostId;
-              return (
-                <div
-                  key={p.id}
-                  className={`flex items-center gap-2 rounded-xl border-2 px-2.5 py-2.5 ${
-                    isMe
-                      ? 'border-[#FFD859] bg-[#175B4B]'
-                      : 'border-[#14161C] bg-[#072821]'
-                  }`}
-                >
-                  <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#14161C] font-display text-sm font-bold text-[#14161C]"
-                    style={{ backgroundColor: p.avatarColor }}
+            {activeRoles.map((role) => {
+              const occupant = seatMap.get(role.index);
+              const isMe = occupant?.id === myPlayerId;
+              const isSeatOwner = occupant?.id === hostId || Boolean(occupant?.isHost);
+
+              if (occupant) {
+                return (
+                  <div
+                    key={role.index}
+                    className={`flex flex-col gap-2 rounded-xl border-2 p-2.5 transition-colors ${
+                      isMe
+                        ? 'border-[#FFD859] bg-[#175B4B]'
+                        : 'border-[#14161C] bg-[#072821]'
+                    }`}
                   >
-                    {p.f4tUserId && inFree4Talk ? (
-                      <iframe
-                        src={f4tSdk.getAvatarIframeUrl(p.f4tUserId)}
-                        title={p.name}
-                        className="h-full w-full border-0 pointer-events-none"
-                        sandbox="allow-scripts allow-same-origin"
-                      />
-                    ) : (
-                      p.name.charAt(0).toUpperCase()
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1 leading-tight">
-                    <div className="flex items-center gap-1">
-                      <span className="truncate text-xs font-bold text-[#FFF9EE]">
-                        {p.name}
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-[#FFF9EE]/85">
+                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#FFF9EE]">
+                          <ColorShapeMark color={role.colorKey} size={11} />
+                        </span>
+                        {role.label} · S{role.index + 1}
                       </span>
-                      {isSeatHost && (
-                        <Crown className="h-3.5 w-3.5 shrink-0 fill-[#FFD859] text-[#FFD859]" />
+                      {isMe && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectSeat(null)}
+                          className="rounded-md bg-[#0B342A] px-2 py-1 text-[10px] font-bold text-[#FFD859] hover:bg-[#14161C] cursor-pointer whitespace-nowrap"
+                        >
+                          Stand Up
+                        </button>
                       )}
                     </div>
-                    <div className="text-[10px] font-semibold text-[#FFF9EE]/65">
-                      {isSeatHost ? (isMe ? 'You · Host' : 'Host') : isMe ? 'You' : 'Friend'}
+
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#14161C] font-display text-sm font-bold text-white"
+                        style={{ backgroundColor: role.hex }}
+                      >
+                        {occupant.f4tUserId && inFree4Talk ? (
+                          <iframe
+                            src={f4tSdk.getAvatarIframeUrl(occupant.f4tUserId)}
+                            title={occupant.name}
+                            className="h-full w-full border-0 pointer-events-none"
+                            sandbox="allow-scripts allow-same-origin"
+                          />
+                        ) : (
+                          occupant.name.charAt(0).toUpperCase()
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1 leading-tight">
+                        <div className="flex items-center gap-1">
+                          <span className="truncate text-xs font-bold text-[#FFF9EE]">
+                            {occupant.name}
+                          </span>
+                          {isSeatOwner && (
+                            <Crown className="h-3.5 w-3.5 shrink-0 fill-[#FFD859] text-[#FFD859]" />
+                          )}
+                        </div>
+                        <div className="text-[10px] font-semibold text-[#FFF9EE]/65">
+                          {isMe ? (isSeatOwner ? 'You · Owner' : 'You') : isSeatOwner ? 'Owner' : 'Ready'}
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
+                );
+              }
+
+              return (
+                <button
+                  key={role.index}
+                  type="button"
+                  data-pick-seat={role.index}
+                  onClick={() => onSelectSeat(role.index)}
+                  style={{ borderColor: `${role.hex}AA` }}
+                  className="tactile-btn flex flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed bg-[#072821]/75 p-3 text-center cursor-pointer hover:bg-[#104A3B]"
+                >
+                  <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#FFF9EE]">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#FFF9EE] border border-[#14161C]">
+                      <ColorShapeMark color={role.colorKey} size={13} />
+                    </span>
+                    {role.label} · S{role.index + 1}
+                  </span>
+                  <span
+                    className="rounded-lg border border-[#14161C] px-2.5 py-0.5 text-[11px] font-bold text-white"
+                    style={{ backgroundColor: fillWithBots ? '#2B463F' : role.hex }}
+                  >
+                    {fillWithBots && mySeatIndex !== null ? 'Bot Seat (Swap)' : 'Pick Seat'}
+                  </span>
+                </button>
               );
             })}
-
-            {Array.from({ length: emptySeats }).map((_, idx) => (
-              <div
-                key={`empty-${idx}`}
-                className="flex items-center gap-2 rounded-xl border-2 border-dashed border-[#FFF9EE]/25 bg-[#072821]/55 px-2.5 py-2.5"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#FFF9EE]/25 bg-[#0D3C31] text-[#FFF9EE]/50">
-                  {fillWithBots ? <Bot className="h-4 w-4" /> : <Users className="h-3.5 w-3.5" />}
-                </span>
-                <span className="text-[11px] font-semibold text-[#FFF9EE]/60">
-                  {fillWithBots ? 'Bot Seat' : 'Waiting…'}
-                </span>
-              </div>
-            ))}
           </div>
 
-          <p className="mt-2.5 text-center text-[11px] font-semibold text-[#FFF9EE]/70">
-            Friends see this lobby live and just tap <strong className="text-[#FFD859]">Join Room</strong>.
-          </p>
+          {mySeatIndex === null && (
+            <p className="mt-2 text-center text-[11px] font-bold text-[#FFD859]">
+              Tap any open UNO seat above to join the table!
+            </p>
+          )}
+
+          {spectators.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#FFF9EE]/15 bg-[#072821]/60 px-2.5 py-2">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#FFF9EE]/70">
+                <Eye className="h-3.5 w-3.5" />
+                Watching ({spectators.length}):
+              </span>
+              {spectators.map((s) => (
+                <span
+                  key={s.id}
+                  className="rounded-md bg-[#125344] px-2 py-0.5 text-[11px] font-semibold text-[#FFF9EE]"
+                >
+                  {s.name}{s.id === myPlayerId ? ' (You)' : ''}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {myPlayer && myPlayer.seatIndex === null && spectators.length === 0 && (
+            <div className="mt-2 text-center text-[10px] font-semibold text-[#FFF9EE]/60">
+              Currently spectating
+            </div>
+          )}
         </div>
 
-        {/* Host Controls: Player Count (2 / 3 / 4) + Optional Bot Fill */}
-        {isHost && (
-          <div className="mt-4 flex flex-col gap-3 rounded-xl border-2 border-[#14161C] bg-[#072821] p-3">
-            <div>
-              <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#FFF9EE]/75">
-                <span>How Many Players?</span>
-                <span className="text-[#FFD859]">{targetSeats}P Table</span>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {([2, 3, 4] as PlayerCount[]).map((count) => {
-                  const active = maxPlayers === count;
-                  const tooSmall = count < players.length;
-                  return (
-                    <button
-                      key={count}
-                      type="button"
-                      disabled={tooSmall}
-                      onClick={() => onChangeMaxPlayers(count)}
-                      aria-label={`${count} Players`}
-                      className={`tactile-btn rounded-xl border-2 py-2 font-display text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                        active
-                          ? 'border-[#14161C] bg-[#F4BE2A] text-[#14161C] shadow-[0_3px_0_#14161C]'
-                          : 'border-[#14161C]/70 bg-[#0D3C31] text-[#FFF9EE]/80 hover:bg-[#125344]'
-                      }`}
-                    >
-                      {count} Players
-                    </button>
-                  );
-                })}
-              </div>
+        {/* Game Settings — Interactive ONLY for Room Owner */}
+        <div className="mt-4 flex flex-col gap-3 rounded-xl border-2 border-[#14161C] bg-[#072821] p-3">
+          <div>
+            <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#FFF9EE]/75">
+              <span>Table Size</span>
+              {isHost ? (
+                <span className="text-[#FFD859]">Owner Controls</span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[#FFF9EE]/60">
+                  <Lock className="h-3 w-3" />
+                  Owner Only
+                </span>
+              )}
             </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {([2, 3, 4] as PlayerCount[]).map((count) => {
+                const active = maxPlayers === count;
+                return (
+                  <button
+                    key={count}
+                    type="button"
+                    disabled={!isHost}
+                    onClick={() => onChangeMaxPlayers(count)}
+                    aria-label={`${count} Players`}
+                    className={`tactile-btn rounded-xl border-2 py-2.5 sm:py-2 font-display text-xs sm:text-sm font-bold whitespace-nowrap ${
+                      isHost ? 'cursor-pointer' : 'cursor-not-allowed'
+                    } ${
+                      active
+                        ? 'border-[#14161C] bg-[#F4BE2A] text-[#14161C] shadow-[0_3px_0_#14161C]'
+                        : 'border-[#14161C]/70 bg-[#0D3C31] text-[#FFF9EE]/70'
+                    } ${!isHost && !active ? 'opacity-50' : ''}`}
+                  >
+                    {count} Players
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-[#FFF9EE]/10 pt-2.5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FFF9EE]">
-                <Bot className="h-4 w-4 text-[#FFD859]" />
-                Add bots if seats are empty
-              </span>
+          <div className="flex items-center justify-between gap-2 border-t border-[#FFF9EE]/10 pt-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FFF9EE]">
+              <Bot className="h-4 w-4 text-[#FFD859]" />
+              Add bots for empty seats
+            </span>
+            {isHost ? (
               <button
                 type="button"
                 role="switch"
@@ -260,28 +450,32 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                   }`}
                 />
               </button>
-            </div>
+            ) : (
+              <span className="rounded-md bg-[#0D3C31] px-2 py-0.5 text-[11px] font-bold text-[#FFF9EE]/80">
+                {fillWithBots ? 'On' : 'Off'}
+              </span>
+            )}
           </div>
-        )}
+        </div>
 
-        {/* Host Start Button / Guest Waiting Message */}
+        {/* Owner Start Game Button / Guest Waiting Banner */}
         <div className="mt-4">
           {isHost ? (
             <button
               type="button"
               data-start="true"
               onClick={onStartMatch}
-              disabled={!canHostStart}
+              disabled={!canOwnerStart}
               className="tactile-btn flex w-full items-center justify-center gap-2 rounded-2xl border-[3px] border-[#14161C] bg-[#F4BE2A] py-3.5 font-display text-xl font-bold text-[#14161C] shadow-[0_5px_0_#14161C] cursor-pointer hover:bg-[#FFD24A] disabled:opacity-55 disabled:cursor-not-allowed"
             >
               <Play className="h-5 w-5 fill-[#14161C]" />
-              {canHostStart
-                ? `Start Match (${fillWithBots ? targetSeats : players.length}P)`
-                : 'Wait for Friends to Join'}
+              {canOwnerStart
+                ? `Start Game (${fillWithBots ? maxPlayers : seatedPlayers.length}P)`
+                : 'Need 2+ Seats (or Bots On)'}
             </button>
           ) : (
             <div className="rounded-xl border-2 border-[#14161C] bg-[#125344] px-4 py-3 text-center font-display text-sm font-bold text-[#FFD859]">
-              Waiting for {hostName} to start the match…
+              Waiting for {ownerName} (Owner) to start the game…
             </div>
           )}
         </div>

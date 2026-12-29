@@ -7,6 +7,20 @@ export const F4T_PARENT_ORIGIN = 'https://www.free4talk.com';
 
 export type F4TDisplayMode = 'NORMAL' | 'MINIMIZED';
 
+export interface UnoSeatRole {
+  index: number;
+  label: string;
+  colorKey: CardColor;
+  hex: string;
+}
+
+export const UNO_SEAT_ROLES: UnoSeatRole[] = [
+  { index: 0, label: 'Red', colorKey: 'red', hex: '#E13B33' },
+  { index: 1, label: 'Blue', colorKey: 'blue', hex: '#1E6FD9' },
+  { index: 2, label: 'Green', colorKey: 'green', hex: '#169C54' },
+  { index: 3, label: 'Yellow', colorKey: 'yellow', hex: '#F2B705' },
+];
+
 export interface F4TUser {
   id: string;
   role?: 'OWNER' | 'GUEST' | string;
@@ -19,12 +33,27 @@ export interface F4TLobbyPlayer {
   avatarColor: string;
   isHost: boolean;
   f4tUserId?: string;
+  seatIndex?: number | null;
 }
 
 export type RoomPayload =
   | { type: 'PLAYER_JOIN'; actionId: string; player: F4TLobbyPlayer }
   | { type: 'PLAYER_LEAVE'; actionId: string; playerId: string }
   | { type: 'REQ_LOBBY_STATE'; actionId: string; requesterId: string }
+  | {
+      type: 'REQ_SELECT_SEAT';
+      actionId: string;
+      playerId: string;
+      f4tUserId: string;
+      name: string;
+      seatIndex: number | null;
+    }
+  | {
+      type: 'REQ_UPDATE_NAME';
+      actionId: string;
+      playerId: string;
+      name: string;
+    }
   | {
       type: 'LOBBY_SYNC';
       actionId: string;
@@ -35,6 +64,7 @@ export type RoomPayload =
       status?: 'waiting' | 'playing';
       reset?: boolean;
       hostId: string;
+      ownerId?: string;
     }
   | {
       type: 'LOBBY_SETTINGS';
@@ -43,6 +73,7 @@ export type RoomPayload =
       difficulty: Difficulty;
       maxPlayers?: number;
     }
+  | { type: 'RETURN_TO_LOBBY'; actionId: string; ownerId: string }
   | { type: 'START_MATCH'; actionId: string; state: GameState }
   | { type: 'STATE_SYNC'; actionId: string; state: GameState }
   | { type: 'REQ_PLAY_CARD'; actionId: string; playerId: string; cardId: string; chosenColor?: CardColor }
@@ -131,7 +162,7 @@ class Free4TalkSDK {
         this.listeners.forEach((l) => l.onDisplayMode?.(mode));
         this.emitState();
       } else if (cmd === 'MESSAGE' && data.data) {
-        const fromId = String(data.from || data.data.from || '');
+        const fromId = String(data.from || data.data.from || data.sender || '');
         const payload = (data.data.payload ?? data.data) as RoomPayload;
         if (payload && typeof payload === 'object' && 'type' in payload) {
           this.listeners.forEach((l) => l.onMessage?.(fromId, payload));
@@ -192,14 +223,35 @@ class Free4TalkSDK {
     }
   }
 
+  /** Returns the authoritative Free4Talk Room Owner's userId (explicit OWNER role, else lowest ID). */
+  public getOwnerId(): string | null {
+    if (!this.state.inFree4Talk) return null;
+    const all = new Map<string, F4TUser>();
+    for (const p of this.state.participants) all.set(p.id, p);
+    if (this.state.me) all.set(this.state.me.id, this.state.me);
+
+    const list = Array.from(all.values());
+    const explicitOwner = list.find((u) => u.role === 'OWNER');
+    if (explicitOwner) return explicitOwner.id;
+
+    if (list.length === 0) return this.state.me?.id ?? null;
+    list.sort((a, b) => a.id.localeCompare(b.id));
+    return list[0].id;
+  }
+
   public isHost(): boolean {
     if (!this.state.inFree4Talk || !this.state.me) return true;
-    if (this.state.me.role === 'OWNER') return true;
-    // Deterministic host election: lowest participant ID if no explicit OWNER
-    const hasOwner = this.state.participants.some((p) => p.role === 'OWNER');
-    if (hasOwner) return false;
-    const sorted = [...this.state.participants].sort((a, b) => a.id.localeCompare(b.id));
-    return sorted.length === 0 || sorted[0].id === this.state.me.id;
+    const ownerId = this.getOwnerId();
+    return ownerId === this.state.me.id;
+  }
+
+  public isFromOwner(fromId: string): boolean {
+    if (!this.state.inFree4Talk) return false;
+    const ownerId = this.getOwnerId();
+    if (!ownerId) return false;
+    // Allow when parent omits `from` field in certain embedded test harnesses
+    if (!fromId) return true;
+    return fromId === ownerId;
   }
 
   public getAvatarIframeUrl(userId: string): string {
@@ -207,7 +259,7 @@ class Free4TalkSDK {
   }
 
   public getDisplayName(user: F4TUser, fallbackIndex = 1): string {
-    if (user.name && user.name.trim().length > 0) return user.name.trim().slice(0, 12);
+    if (user.name && user.name.trim().length > 0) return user.name.trim().slice(0, 16);
     return `Player ${fallbackIndex}`;
   }
 }
