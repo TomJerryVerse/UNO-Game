@@ -34,6 +34,7 @@ interface TitleScreenProps {
   gameMode: GameMode;
   f4tState: F4TState;
   isRoomOwner?: boolean;
+  joinCooldownSec?: number;
   onCreateRoom: () => void;
   onJoinRoom: () => void;
   onSelectPlayers: (count: PlayerCount) => void;
@@ -60,6 +61,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   gameMode,
   f4tState,
   isRoomOwner = true,
+  joinCooldownSec = 0,
   onCreateRoom,
   onJoinRoom,
   onSelectPlayers,
@@ -78,6 +80,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     liveLobby && liveLobby.players.length >= liveLobby.maxPlayers
   );
   const canCreateRoom = !f4tState.inFree4Talk || isRoomOwner;
+  const effectiveMode: GameMode = canCreateRoom ? gameMode : 'room';
 
   return (
     <div className="felt-table safe-screen-pad relative flex h-full w-full flex-col items-center justify-between overflow-y-auto overflow-x-hidden sm:px-4 sm:py-5">
@@ -162,39 +165,41 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
         {/* Setup Card */}
         <div className="mt-1 w-full rounded-2xl border-[3px] border-[#14161C] bg-[#0B3A2F]/95 p-4 shadow-[0_8px_0_rgba(0,0,0,0.45)]">
-          {/* Mode Toggle: Friends Room / Solo vs Bots */}
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#072821] p-1 border-2 border-[#14161C]">
-            <button
-              type="button"
-              onClick={() => onSelectMode('room')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                gameMode === 'room'
-                  ? 'bg-[#1E6FD9] text-white'
-                  : 'text-[#FFF9EE]/75 hover:text-white'
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              Friends Room
-              {lobbyIsWaiting && (
-                <span className="ml-0.5 h-2 w-2 rounded-full bg-[#4ADE80]" aria-label="Lobby live" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectMode('solo')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                gameMode === 'solo'
-                  ? 'bg-[#F4BE2A] text-[#14161C]'
-                  : 'text-[#FFF9EE]/75 hover:text-white'
-              }`}
-            >
-              <Bot className="h-3.5 w-3.5" />
-              Solo vs Bots
-            </button>
-          </div>
+          {/* Mode Toggle: shown to Owner & standalone visitors; hidden for Free4Talk guests */}
+          {canCreateRoom && (
+            <div className="mb-3.5 grid grid-cols-2 gap-1.5 rounded-xl bg-[#072821] p-1 border-2 border-[#14161C]">
+              <button
+                type="button"
+                onClick={() => onSelectMode('room')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  effectiveMode === 'room'
+                    ? 'bg-[#1E6FD9] text-white'
+                    : 'text-[#FFF9EE]/75 hover:text-white'
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                Friends Room
+                {lobbyIsWaiting && (
+                  <span className="ml-0.5 h-2 w-2 rounded-full bg-[#4ADE80]" aria-label="Lobby live" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectMode('solo')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  effectiveMode === 'solo'
+                    ? 'bg-[#F4BE2A] text-[#14161C]'
+                    : 'text-[#FFF9EE]/75 hover:text-white'
+                }`}
+              >
+                <Bot className="h-3.5 w-3.5" />
+                Solo vs Bots
+              </button>
+            </div>
+          )}
 
-          {gameMode === 'room' ? (
-            <div className="mt-3.5 flex flex-col gap-2.5">
+          {effectiveMode === 'room' ? (
+            <div className="flex flex-col gap-2.5">
               {/* Live Lobby Preview (visible automatically as soon as host creates the room!) */}
               {liveLobby ? (
                 <>
@@ -282,11 +287,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                         type="button"
                         data-join-room="true"
                         onClick={onJoinRoom}
-                        disabled={busy || lobbyIsFull}
+                        disabled={busy || lobbyIsFull || joinCooldownSec > 0}
                         className="tactile-btn mt-3 flex w-full items-center justify-center gap-2 rounded-xl border-[3px] border-[#14161C] bg-[#169C54] py-3 font-display text-lg font-bold text-white shadow-[0_4px_0_#14161C] cursor-pointer hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed"
                       >
                         <Users className="h-5 w-5" />
-                        {busy ? 'Joining…' : lobbyIsFull ? 'Room Full' : 'Join Room'}
+                        {busy
+                          ? 'Joining…'
+                          : joinCooldownSec > 0
+                          ? `Wait ${joinCooldownSec}s to join`
+                          : lobbyIsFull
+                          ? 'Room Full'
+                          : 'Join Room'}
                       </button>
                     ) : (
                       <button

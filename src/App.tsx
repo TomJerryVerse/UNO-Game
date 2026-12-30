@@ -273,9 +273,13 @@ function UnoGameShell() {
   const f4tMaxPlayersRef = useRef<PlayerCount>(f4tMaxPlayers);
   const f4tLobbyStatusRef = useRef<'waiting' | 'playing'>(f4tLobbyStatus);
   const seenF4tParticipantsRef = useRef<Set<string>>(new Set());
+  const [kickCooldownUntil, setKickCooldownUntil] = useState(0);
+  const [kickSecondsLeft, setKickSecondsLeft] = useState(0);
   const f4tOwnerSeededRef = useRef(false);
   const f4tGuestJoinedRef = useRef(false);
   const f4tRejoinSentAtRef = useRef(0);
+  const kickedUntilByPlayerRef = useRef<Map<string, number>>(new Map());
+  const kickCooldownUntilRef = useRef(0);
   const onlineEffectiveHostIdRef = useRef<string>(localPlayerId);
 
   gameStateRef.current = gameState;
@@ -289,9 +293,33 @@ function UnoGameShell() {
   f4tFillWithBotsRef.current = f4tFillWithBots;
   f4tMaxPlayersRef.current = f4tMaxPlayers;
   f4tLobbyStatusRef.current = f4tLobbyStatus;
+  kickCooldownUntilRef.current = kickCooldownUntil;
   if (onlineRoom) {
     roomVersionRef.current = Math.max(roomVersionRef.current, onlineRoom.version);
   }
+
+  // Live 1-second countdown after being kicked (30s rejoin lock)
+  useEffect(() => {
+    if (kickCooldownUntil <= Date.now()) {
+      setKickSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.ceil((kickCooldownUntil - Date.now()) / 1000);
+      if (rem <= 0) {
+        setKickSecondsLeft(0);
+        setKickCooldownUntil(0);
+        setLobbyError((prev) =>
+          prev && prev.includes('removed from the lobby') ? null : prev
+        );
+      } else {
+        setKickSecondsLeft(rem);
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [kickCooldownUntil]);
 
   const isOnlineRoom = Boolean(onlineRoomCode && onlineRoom);
   const onlineEffectiveHostId = useMemo(() => {
@@ -813,7 +841,8 @@ function UnoGameShell() {
         setOnlineRoomCode(null);
         setOnlineRoom(null);
         setOnlinePlayers([]);
-        setLobbyError('You were removed from the lobby by the Owner.');
+        setKickCooldownUntil(Date.now() + 30_000);
+        setLobbyError('You were removed from the lobby. Please wait 30s to rejoin.');
       }
     });
 
@@ -923,6 +952,12 @@ function UnoGameShell() {
 
   // Unified Room Join (Free4Talk voice room SDK when inside F4T, Firestore shared room standalone)
   const handleJoinRoomByName = useCallback(async () => {
+    const cooldownRemMs = kickCooldownUntilRef.current - Date.now();
+    if (cooldownRemMs > 0) {
+      const sec = Math.ceil(cooldownRemMs / 1000);
+      setLobbyError(`Please wait ${sec}s before rejoining the lobby.`);
+      return;
+    }
     setLobbyError(null);
     soundEngine.unlock();
 
@@ -1035,9 +1070,17 @@ function UnoGameShell() {
         const filtered = f4tLobbyPlayersRef.current.filter((p) => p.id !== targetPlayerId);
         f4tLobbyPlayersRef.current = filtered;
         setF4tLobbyPlayers(filtered);
+        const cooldownMs = 30_000;
+        kickedUntilByPlayerRef.current.set(targetPlayerId, Date.now() + cooldownMs);
         const ownerId = f4tSdk.getOwnerId() ?? undefined;
         f4tSdk.broadcast(
-          { type: 'PLAYER_KICK', actionId: makeActionId(), playerId: targetPlayerId, ownerId },
+          {
+            type: 'PLAYER_KICK',
+            actionId: makeActionId(),
+            playerId: targetPlayerId,
+            ownerId,
+            cooldownMs,
+          },
           'TCP'
         );
         broadcastF4tLobby(
@@ -1290,6 +1333,24 @@ function UnoGameShell() {
         if (payload.type === 'PLAYER_JOIN') {
           if (amOwner) {
             const p = payload.player;
+            const bannedUntil = kickedUntilByPlayerRef.current.get(p.id);
+            if (bannedUntil && bannedUntil > Date.now()) {
+              const remainingMs = bannedUntil - Date.now();
+              const targetUserId = p.f4tUserId ?? (fromId || p.id.replace(/^f4t-/, ''));
+              const kickNotice: RoomPayload = {
+                type: 'PLAYER_KICK',
+                actionId: makeActionId(),
+                playerId: p.id,
+                ownerId: ownerUserId ?? undefined,
+                cooldownMs: remainingMs,
+              };
+              if (targetUserId) f4tSdk.sendTo(targetUserId, kickNotice, 'TCP');
+              else f4tSdk.broadcast(kickNotice, 'TCP');
+              return;
+            }
+            if (bannedUntil) {
+              kickedUntilByPlayerRef.current.delete(p.id);
+            }
             const existingPlayer = f4tLobbyPlayersRef.current.find((pl) => pl.id === p.id);
             const assignedSeat =
               typeof p.seatIndex === 'number' &&
@@ -1342,11 +1403,14 @@ function UnoGameShell() {
           setF4tLobbyPlayers(filtered);
           const me = f4tStateRef.current.me;
           if (me && payload.playerId === `f4t-${me.id}`) {
+            const ms = Math.max(1000, payload.cooldownMs ?? 30_000);
+            const sec = Math.ceil(ms / 1000);
             f4tGuestJoinedRef.current = false;
             f4tRejoinSentAtRef.current = 0;
             setInF4tLobby(false);
             setGameMode('room');
-            setLobbyError('You were removed from the lobby by the Owner.');
+            setKickCooldownUntil(Date.now() + ms);
+            setLobbyError(`You were removed from the lobby. Please wait ${sec}s to rejoin.`);
             if (gameStateRef.current.phase !== 'title') {
               setGameState((prev) => ({ ...prev, phase: 'title' }));
             }
@@ -1887,6 +1951,7 @@ function UnoGameShell() {
           gameMode={gameMode}
           f4tState={f4tState}
           isRoomOwner={f4tState.inFree4Talk ? isF4tHost : true}
+          joinCooldownSec={kickSecondsLeft}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoomByName}
           onSelectPlayers={handleSelectPlayers}
