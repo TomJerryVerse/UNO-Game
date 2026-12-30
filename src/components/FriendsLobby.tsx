@@ -176,11 +176,30 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
               <h1 className="truncate font-display text-lg sm:text-xl font-bold leading-tight text-[#FFF9EE]">
                 {inFree4Talk ? 'Shared Room Lobby' : 'Live Lobby'}
               </h1>
-              <p className="truncate text-[11px] font-semibold text-[#FFF9EE]/80">
-                {seatedPlayers.length}/{maxPlayers} seated ·{' '}
-                <span className="text-[#FFD859]">
-                  {isHost ? 'You are the Owner' : `Owner: ${ownerName}`}
+              <p className="flex items-center gap-1 truncate text-[11px] font-semibold text-[#FFF9EE]/80">
+                <span className="shrink-0 whitespace-nowrap">
+                  {seatedPlayers.length}/{maxPlayers} seated ·
                 </span>
+                {isHost ? (
+                  <span className="text-[#FFD859]">You are the Owner</span>
+                ) : inFree4Talk && ownerF4tUserId ? (
+                  <span className="inline-flex min-w-0 items-center gap-1 text-[#FFD859]">
+                    <span className="shrink-0">Owner:</span>
+                    <F4TName
+                      f4tUserId={ownerF4tUserId}
+                      inFree4Talk
+                      fallbackName={ownerName}
+                      className="h-[16px] w-[96px] text-[11px] font-semibold text-[#FFD859]"
+                      color="#FFD859"
+                      fontSize="11px"
+                      fontWeight="600"
+                      lineHeight="16px"
+                      textAlign="left"
+                    />
+                  </span>
+                ) : (
+                  <span className="truncate text-[#FFD859]">Owner: {ownerName}</span>
+                )}
               </p>
             </div>
           </div>

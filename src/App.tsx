@@ -96,6 +96,18 @@ function makeActionId(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
 }
 
+function findFirstOpenSeat(
+  list: F4TLobbyPlayer[],
+  maxPlayers: PlayerCount,
+  excludePlayerId?: string
+): number | null {
+  for (let s = 0; s < maxPlayers; s++) {
+    const taken = list.some((p) => p.id !== excludePlayerId && p.seatIndex === s);
+    if (!taken) return s;
+  }
+  return null;
+}
+
 function assignSeatAuthoritative(
   list: F4TLobbyPlayer[],
   playerId: string,
@@ -217,7 +229,7 @@ function UnoGameShell() {
   const [f4tExitedLobbyToSolo, setF4tExitedLobbyToSolo] = useState(false);
   const [f4tLobbyPlayers, setF4tLobbyPlayers] = useState<F4TLobbyPlayer[]>([]);
   const [f4tFillWithBots, setF4tFillWithBots] = useState(false);
-  const [f4tMaxPlayers, setF4tMaxPlayers] = useState<PlayerCount>(4);
+  const [f4tMaxPlayers, setF4tMaxPlayers] = useState<PlayerCount>(2);
   const [f4tLobbyStatus, setF4tLobbyStatus] = useState<'waiting' | 'playing'>('waiting');
 
   // Online Firestore shared room state (used when playing outside Free4Talk)
@@ -447,15 +459,24 @@ function UnoGameShell() {
 
     if (!amOwner && !f4tGuestJoinedRef.current) {
       f4tGuestJoinedRef.current = true;
+      const optimisticSeat =
+        f4tLobbyStatusRef.current === 'waiting'
+          ? findFirstOpenSeat(f4tLobbyPlayersRef.current, f4tMaxPlayersRef.current, myId)
+          : null;
       const guestEntry: F4TLobbyPlayer = {
         id: myId,
         name: displayName,
-        avatarColor: UNO_SEAT_ROLES[1].hex,
+        avatarColor:
+          optimisticSeat !== null ? UNO_SEAT_ROLES[optimisticSeat].hex : UNO_SEAT_ROLES[1].hex,
         isHost: false,
         f4tUserId: me.id,
         seatIndex: null,
       };
-      setF4tLobbyPlayers((prev) => (prev.some((p) => p.id === myId) ? prev : [...prev, guestEntry]));
+      const localEntry: F4TLobbyPlayer = {
+        ...guestEntry,
+        seatIndex: optimisticSeat,
+      };
+      setF4tLobbyPlayers((prev) => (prev.some((p) => p.id === myId) ? prev : [...prev, localEntry]));
       if (ownerUserId) {
         f4tSdk.sendTo(ownerUserId, { type: 'PLAYER_JOIN', actionId: makeActionId(), player: guestEntry }, 'TCP');
         f4tSdk.sendTo(ownerUserId, { type: 'REQ_LOBBY_STATE', actionId: makeActionId(), requesterId: myId }, 'TCP');
@@ -510,6 +531,7 @@ function UnoGameShell() {
       return {
         status: f4tLobbyStatus,
         hostName: host?.name ?? 'Host',
+        hostF4tUserId: host?.f4tUserId,
         players: f4tLobbyPlayers,
         maxPlayers: f4tMaxPlayers,
       };
@@ -881,7 +903,7 @@ function UnoGameShell() {
     const autoName = `Player ${localPlayerId.slice(-3).toUpperCase()}`;
     setLobbyBusy(true);
     try {
-      const res = await createSharedRoomByHost(localPlayerId, autoName, 4, false, true);
+      const res = await createSharedRoomByHost(localPlayerId, autoName, 2, false, true);
       if (!res.ok) {
         setLobbyError(res.error);
       } else {
@@ -1226,12 +1248,25 @@ function UnoGameShell() {
         if (payload.type === 'PLAYER_JOIN') {
           if (amOwner) {
             const p = payload.player;
+            const existingPlayer = f4tLobbyPlayersRef.current.find((pl) => pl.id === p.id);
+            const assignedSeat =
+              typeof p.seatIndex === 'number' &&
+              p.seatIndex >= 0 &&
+              p.seatIndex < f4tMaxPlayersRef.current
+                ? p.seatIndex
+                : typeof existingPlayer?.seatIndex === 'number' &&
+                  existingPlayer.seatIndex >= 0 &&
+                  existingPlayer.seatIndex < f4tMaxPlayersRef.current
+                ? existingPlayer.seatIndex
+                : f4tLobbyStatusRef.current === 'waiting'
+                ? findFirstOpenSeat(f4tLobbyPlayersRef.current, f4tMaxPlayersRef.current, p.id)
+                : null;
             const nextList = assignSeatAuthoritative(
               f4tLobbyPlayersRef.current,
               p.id,
               p.f4tUserId ?? (fromId || p.id.replace(/^f4t-/, '')),
               p.name,
-              typeof p.seatIndex === 'number' ? p.seatIndex : null,
+              assignedSeat,
               f4tMaxPlayersRef.current,
               ownerUserId
             );

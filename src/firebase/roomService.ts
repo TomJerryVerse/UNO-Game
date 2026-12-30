@@ -122,7 +122,7 @@ export function resolveEffectiveHostId(roomHostId: string, players: OnlinePlayer
 export async function createSharedRoomByHost(
   hostId: string,
   hostName: string,
-  maxPlayers = 4,
+  maxPlayers = 2,
   fillWithBots = false,
   forceReset = false
 ): Promise<

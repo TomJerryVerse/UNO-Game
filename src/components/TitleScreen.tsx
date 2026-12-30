@@ -3,6 +3,7 @@ import type { GameMode, PlayerCount, ProgressData } from '../game/types';
 import type { F4TState } from '../free4talk/sdk';
 import type { OnlinePlayer } from '../firebase/roomService';
 import { UnoCardSvg } from './UnoCardSvg';
+import { F4TAvatar, F4TName } from './F4TProfile';
 import {
   BookOpen,
   Bot,
@@ -19,6 +20,7 @@ import {
 export interface LiveLobbyPreview {
   status: 'waiting' | 'playing';
   hostName: string;
+  hostF4tUserId?: string;
   players: OnlinePlayer[];
   maxPlayers: number;
 }
@@ -202,11 +204,30 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                             lobbyIsWaiting ? 'bg-[#4ADE80] animate-pulse' : 'bg-[#F4BE2A]'
                           }`}
                         />
-                        <span className="truncate text-xs font-bold text-[#FFF9EE]">
-                          {lobbyIsWaiting
-                            ? `Lobby by ${liveLobby.hostName}`
-                            : `Playing · ${liveLobby.hostName}'s table`}
-                        </span>
+                        {f4tState.inFree4Talk && liveLobby.hostF4tUserId ? (
+                          <span className="inline-flex min-w-0 items-center gap-1 text-xs font-bold text-[#FFF9EE]">
+                            <span className="shrink-0 whitespace-nowrap">
+                              {lobbyIsWaiting ? 'Lobby by' : 'Playing ·'}
+                            </span>
+                            <F4TName
+                              f4tUserId={liveLobby.hostF4tUserId}
+                              inFree4Talk
+                              fallbackName={liveLobby.hostName}
+                              className="h-[18px] w-[110px] text-xs font-bold text-[#FFF9EE]"
+                              color="#FFF9EE"
+                              fontSize="12px"
+                              fontWeight="700"
+                              lineHeight="18px"
+                              textAlign="left"
+                            />
+                          </span>
+                        ) : (
+                          <span className="truncate text-xs font-bold text-[#FFF9EE]">
+                            {lobbyIsWaiting
+                              ? `Lobby by ${liveLobby.hostName}`
+                              : `Playing · ${liveLobby.hostName}'s table`}
+                          </span>
+                        )}
                       </div>
                       <span className="shrink-0 font-display text-xs font-bold tabular-nums text-[#FFD859]">
                         {liveLobby.players.length}/{liveLobby.maxPlayers}
@@ -215,23 +236,42 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
                     {liveLobby.players.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
-                        {liveLobby.players.map((p, idx) => (
-                          <span
-                            key={p.id}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#FFF9EE]/15 bg-[#114A3C] px-2 py-1 text-[11px] font-bold text-[#FFF9EE]"
-                          >
+                        {liveLobby.players.map((p, idx) => {
+                          const hasExplicitHost = liveLobby.players.some((pl) => pl.isHost);
+                          const showCrown = hasExplicitHost ? Boolean(p.isHost) : idx === 0;
+                          return (
                             <span
-                              className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-[#14161C]"
-                              style={{ backgroundColor: p.avatarColor }}
+                              key={p.id}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#FFF9EE]/15 bg-[#114A3C] px-2 py-1 text-[11px] font-bold text-[#FFF9EE]"
                             >
-                              {p.name.charAt(0).toUpperCase()}
+                              <F4TAvatar
+                                f4tUserId={p.f4tUserId}
+                                inFree4Talk={f4tState.inFree4Talk}
+                                fallbackText={p.name.charAt(0).toUpperCase()}
+                                bgColor={p.avatarColor}
+                                className="h-5 w-5 !border text-[9px] text-[#14161C]"
+                              />
+                              {f4tState.inFree4Talk && p.f4tUserId ? (
+                                <F4TName
+                                  f4tUserId={p.f4tUserId}
+                                  inFree4Talk
+                                  fallbackName={p.name}
+                                  className="h-[16px] w-[76px] text-[11px] font-bold text-[#FFF9EE]"
+                                  color="#FFF9EE"
+                                  fontSize="11px"
+                                  fontWeight="700"
+                                  lineHeight="16px"
+                                  textAlign="left"
+                                />
+                              ) : (
+                                <span className="max-w-[90px] truncate">{p.name}</span>
+                              )}
+                              {showCrown && (
+                                <Crown className="h-3 w-3 shrink-0 fill-[#FFD859] text-[#FFD859]" />
+                              )}
                             </span>
-                            <span className="max-w-[90px] truncate">{p.name}</span>
-                            {idx === 0 && (
-                              <Crown className="h-3 w-3 shrink-0 fill-[#FFD859] text-[#FFD859]" />
-                            )}
-                          </span>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
 
