@@ -315,12 +315,12 @@ function UnoGameShell() {
     const sorted = [...f4tLobbyPlayers].sort((a, b) => a.id.localeCompare(b.id));
     return sorted[0]?.id ?? f4tMyPlayerId;
   }, [f4tLobbyPlayers, f4tMyPlayerId, f4tOwnerUserId]);
-  // Strict Free4Talk Room Owner authority (only the room Owner controls settings & Start Game!)
+  // Strict Free4Talk Room Owner authority (only the room Owner controls lobby creation, settings & Start Game!)
   const isF4tHost = useMemo(() => {
-    if (f4tState.inFree4Talk && f4tState.me) {
-      return f4tSdk.isHost();
-    }
-    return true;
+    if (!f4tState.inFree4Talk || !f4tState.me) return true;
+    if (f4tState.me.role === 'OWNER') return true;
+    if (f4tState.participants.length === 0) return false;
+    return f4tSdk.isHost();
   }, [f4tState.inFree4Talk, f4tState.me, f4tState.participants]);
   const isF4tHostRef = useRef<boolean>(isF4tHost);
   isF4tHostRef.current = isF4tHost;
@@ -1886,6 +1886,7 @@ function UnoGameShell() {
           playerCount={playerCount}
           gameMode={gameMode}
           f4tState={f4tState}
+          isRoomOwner={f4tState.inFree4Talk ? isF4tHost : true}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoomByName}
           onSelectPlayers={handleSelectPlayers}

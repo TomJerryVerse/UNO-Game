@@ -33,6 +33,7 @@ interface TitleScreenProps {
   playerCount: PlayerCount;
   gameMode: GameMode;
   f4tState: F4TState;
+  isRoomOwner?: boolean;
   onCreateRoom: () => void;
   onJoinRoom: () => void;
   onSelectPlayers: (count: PlayerCount) => void;
@@ -58,6 +59,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   playerCount,
   gameMode,
   f4tState,
+  isRoomOwner = true,
   onCreateRoom,
   onJoinRoom,
   onSelectPlayers,
@@ -72,10 +74,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   const botCount = playerCount - 1;
   const lobbyIsWaiting = liveLobby?.status === 'waiting';
-  const lobbyIsPlaying = liveLobby?.status === 'playing';
   const lobbyIsFull = Boolean(
     liveLobby && liveLobby.players.length >= liveLobby.maxPlayers
   );
+  const canCreateRoom = !f4tState.inFree4Talk || isRoomOwner;
 
   return (
     <div className="felt-table safe-screen-pad relative flex h-full w-full flex-col items-center justify-between overflow-y-auto overflow-x-hidden sm:px-4 sm:py-5">
@@ -297,18 +299,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    data-create-room="true"
-                    onClick={onCreateRoom}
-                    disabled={busy}
-                    className="tactile-btn flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#14161C] bg-[#F4BE2A] py-2.5 font-display text-sm sm:text-base font-bold text-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#FFD24A] disabled:opacity-60 disabled:cursor-wait"
-                  >
-                    <Plus className="h-4 w-4 stroke-[3]" />
-                    {busy ? 'Creating Room…' : 'Create New Room'}
-                  </button>
+                  {canCreateRoom && (
+                    <button
+                      type="button"
+                      data-create-room="true"
+                      onClick={onCreateRoom}
+                      disabled={busy}
+                      className="tactile-btn flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#14161C] bg-[#F4BE2A] py-2.5 font-display text-sm sm:text-base font-bold text-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#FFD24A] disabled:opacity-60 disabled:cursor-wait"
+                    >
+                      <Plus className="h-4 w-4 stroke-[3]" />
+                      {busy ? 'Creating Room…' : 'Create New Room'}
+                    </button>
+                  )}
                 </>
-              ) : (
+              ) : canCreateRoom ? (
                 <>
                   <button
                     type="button"
@@ -325,6 +329,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     Others in the room see it right away &amp; tap Join.
                   </p>
                 </>
+              ) : (
+                <div className="rounded-xl border-2 border-[#FFD859]/65 bg-[#072821] px-4 py-4 text-center">
+                  <div className="inline-flex items-center justify-center gap-2 font-display text-base font-bold text-[#FFD859]">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#FFD859] animate-pulse" />
+                    <span>Waiting for room…</span>
+                  </div>
+                  <p className="mt-1.5 text-[11px] font-semibold text-[#FFF9EE]/70">
+                    Join Room will appear here once the Host starts.
+                  </p>
+                </div>
               )}
 
               {lobbyError && (
