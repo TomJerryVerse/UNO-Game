@@ -2016,11 +2016,9 @@ function UnoGameShell() {
                 aria-hidden="true"
               />
               <UnoCardSvg faceDown className="relative" />
-              {gameState.drawnCardId && (
-                <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 rounded-md border-2 border-[#14161C] bg-[#FFF9EE] px-1.5 py-0.5 text-[10px] font-bold text-[#14161C] whitespace-nowrap">
-                  PASS
-                </span>
-              )}
+              <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 rounded-md border-2 border-[#14161C] bg-[#FFF9EE] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#14161C] whitespace-nowrap">
+                {gameState.drawnCardId ? 'PASS' : 'DECK'}
+              </span>
             </button>
 
             <div
@@ -2036,7 +2034,7 @@ function UnoGameShell() {
             </div>
           </div>
 
-          <div className="ls-tight-gap relative mt-4 flex items-center gap-1.5 font-display text-xs sm:text-sm font-bold text-[#FFF9EE]">
+          <div className="ls-tight-gap relative mt-4 flex items-center justify-center font-display text-xs sm:text-sm font-bold text-[#FFF9EE]">
             {isMyTurn ? (
               <span className="text-[#FFD859]">
                 {gameState.drawnCardId
@@ -2046,19 +2044,20 @@ function UnoGameShell() {
                   : 'Your Turn'}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-[#FFF9EE]/85">
+              <span className="inline-flex items-center justify-center gap-0 text-[#FFF9EE]/90">
                 <F4TName
                   f4tUserId={currentTurnPlayer?.f4tUserId}
                   inFree4Talk={f4tState.inFree4Talk}
                   fallbackName={currentTurnPlayer?.name ?? 'Player'}
-                  className="h-[18px] max-w-[110px] w-auto text-xs sm:text-sm font-bold text-[#FFF9EE]"
+                  className="h-[18px] w-[86px] text-xs sm:text-sm font-bold text-[#FFF9EE]"
                   color="#FFF9EE"
                   fontSize="13px"
                   fontWeight="700"
                   lineHeight="18px"
+                  textAlign="right"
                   fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
                 />
-                <span>&apos;s turn…</span>
+                <span className="whitespace-nowrap">&apos;s turn</span>
               </span>
             )}
           </div>
@@ -2072,40 +2071,44 @@ function UnoGameShell() {
       {/* Bottom Player Dock (or clean Spectator bar when watching a room match) */}
       {isSpectator ? (
         <div className="relative z-20 flex flex-col items-center gap-1.5 pb-3 pt-2">
-          <div className="flex items-center gap-1.5 rounded-xl border-2 border-[#FFD859]/80 bg-[#072821]/95 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#FFF9EE] shadow-[0_4px_0_rgba(0,0,0,0.4)]">
+          <div className="flex items-center gap-1 rounded-xl border-2 border-[#FFD859]/80 bg-[#072821]/95 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#FFF9EE] shadow-[0_4px_0_rgba(0,0,0,0.4)]">
             <Eye className="h-4 w-4 shrink-0 text-[#FFD859]" />
             <span>Spectating ·</span>
-            <F4TName
-              f4tUserId={currentTurnPlayer?.f4tUserId}
-              inFree4Talk={f4tState.inFree4Talk}
-              fallbackName={currentTurnPlayer?.name ?? 'Player'}
-              className="h-[18px] max-w-[100px] w-auto text-xs sm:text-sm font-bold text-[#FFD859]"
-              color="#FFD859"
-              fontSize="13px"
-              fontWeight="700"
-              lineHeight="18px"
-            />
-            <span>&apos;s turn</span>
+            <span className="inline-flex items-center gap-0">
+              <F4TName
+                f4tUserId={currentTurnPlayer?.f4tUserId}
+                inFree4Talk={f4tState.inFree4Talk}
+                fallbackName={currentTurnPlayer?.name ?? 'Player'}
+                className="h-[18px] w-[84px] text-xs sm:text-sm font-bold text-[#FFD859]"
+                color="#FFD859"
+                fontSize="13px"
+                fontWeight="700"
+                lineHeight="18px"
+                textAlign="right"
+              />
+              <span className="whitespace-nowrap">&apos;s turn</span>
+            </span>
           </div>
         </div>
       ) : (
         <div className="relative z-20 flex flex-col items-center gap-1.5 pb-1">
           <div className="flex w-full max-w-[780px] items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#FFF9EE]/90">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#FFF9EE]/90">
+              <span className="tabular-nums whitespace-nowrap">{myHand.length} cards</span>
+              <span aria-hidden="true" className="opacity-40">·</span>
               <F4TName
                 f4tUserId={myPlayer?.f4tUserId}
                 inFree4Talk={f4tState.inFree4Talk}
                 fallbackName={myPlayer?.name ?? 'You'}
-                className="h-[18px] max-w-[120px] w-auto text-xs font-bold text-[#FFF9EE]"
+                className="h-[18px] w-[96px] text-xs font-bold text-[#FFF9EE]"
                 color="#FFF9EE"
                 fontSize="12px"
                 fontWeight="700"
                 lineHeight="18px"
+                textAlign="left"
               />
-              <span aria-hidden="true" className="opacity-40">·</span>
-              <span className="tabular-nums whitespace-nowrap">{myHand.length} cards</span>
               {myPlayer?.unoCalled && myHand.length <= 2 && (
-                <span className="rounded bg-[#E13B33] px-1.5 py-0.5 font-display text-[10px] text-white">
+                <span className="rounded bg-[#E13B33] px-1.5 py-0.5 font-display text-[10px] text-white whitespace-nowrap">
                   UNO SAFE
                 </span>
               )}
@@ -2197,6 +2200,7 @@ function UnoGameShell() {
         flyingCards={flyingCards}
         eventBanner={gameState.lastEvent}
         confettiBurstKey={confettiBurstKey}
+        inFree4Talk={f4tState.inFree4Talk}
       />
 
       {pendingWildCard && (

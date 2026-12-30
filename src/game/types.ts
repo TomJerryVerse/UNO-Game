@@ -50,6 +50,10 @@ export interface GameEventBanner {
   id: number;
   text: string;
   tone: 'red' | 'yellow' | 'green' | 'blue' | 'wild' | 'gold';
+  subjectF4tUserId?: string;
+  subjectName?: string;
+  prefixText?: string;
+  suffixText?: string;
 }
 
 export interface LastPlayInfo {

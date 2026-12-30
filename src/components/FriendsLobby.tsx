@@ -498,11 +498,12 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                 f4tUserId={ownerF4tUserId}
                 inFree4Talk={inFree4Talk}
                 fallbackName={ownerName}
-                className="h-[20px] max-w-[110px] w-auto text-sm font-bold text-[#FFD859]"
+                className="h-[20px] w-[90px] text-sm font-bold text-[#FFD859]"
                 color="#FFD859"
                 fontSize="14px"
                 fontWeight="700"
                 lineHeight="20px"
+                textAlign="center"
                 fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
               />
               <span>(Owner) to start…</span>

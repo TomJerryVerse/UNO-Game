@@ -136,7 +136,7 @@ export const GameOverModal: React.FC<{
                   f4tUserId={summary.winnerF4tUserId}
                   inFree4Talk={inFree4Talk}
                   fallbackName={summary.winnerName}
-                  className="h-[34px] max-w-[180px] text-3xl font-bold text-[#14161C]"
+                  className="h-[34px] w-[140px] text-3xl font-bold text-[#14161C]"
                   color="#14161C"
                   fontSize="26px"
                   fontWeight="700"

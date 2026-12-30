@@ -1,6 +1,7 @@
 import React from 'react';
 import type { FlyingCardAnim, GameEventBanner } from '../game/types';
 import { UnoCardSvg } from './UnoCardSvg';
+import { F4TName } from './F4TProfile';
 
 const ORIGIN_OFFSETS: Record<FlyingCardAnim['from'], { x: string; y: string; r: string }> = {
   deck: { x: '-58px', y: '0px', r: '-12deg' },
@@ -24,12 +25,14 @@ interface TableFxLayerProps {
   flyingCards: FlyingCardAnim[];
   eventBanner: GameEventBanner | null;
   confettiBurstKey: number;
+  inFree4Talk?: boolean;
 }
 
 export const TableFxLayer: React.FC<TableFxLayerProps> = ({
   flyingCards,
   eventBanner,
   confettiBurstKey,
+  inFree4Talk = false,
 }) => {
   const bannerToneClass =
     eventBanner?.tone === 'red'
@@ -41,6 +44,23 @@ export const TableFxLayer: React.FC<TableFxLayerProps> = ({
       : eventBanner?.tone === 'blue'
       ? 'bg-[#1E6FD9] text-white'
       : 'bg-[#1F1B2B] text-[#FFD859]';
+
+  const bannerTextColor =
+    eventBanner?.tone === 'yellow' || eventBanner?.tone === 'gold'
+      ? '#14161C'
+      : eventBanner?.tone === 'red' ||
+        eventBanner?.tone === 'green' ||
+        eventBanner?.tone === 'blue'
+      ? '#FFFFFF'
+      : '#FFD859';
+
+  const hasF4tSubject = Boolean(eventBanner?.subjectF4tUserId && inFree4Talk);
+  const nameAlign =
+    eventBanner?.prefixText && !eventBanner?.suffixText
+      ? 'left'
+      : !eventBanner?.prefixText && eventBanner?.suffixText
+      ? 'right'
+      : 'center';
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30 overflow-hidden" aria-hidden="true">
@@ -72,9 +92,34 @@ export const TableFxLayer: React.FC<TableFxLayerProps> = ({
       {eventBanner && (
         <div
           key={eventBanner.id}
-          className={`pop-banner fixed left-1/2 top-[16%] sm:top-[20%] z-40 max-w-[90vw] truncate px-4 sm:px-5 py-1.5 sm:py-2 rounded-xl border-[3px] border-[#14161C] shadow-[0_4px_0_#14161C] font-display font-bold text-sm sm:text-xl tracking-wide whitespace-nowrap ${bannerToneClass}`}
+          className={`pop-banner fixed left-1/2 top-[16%] sm:top-[20%] z-40 max-w-[92vw] py-1.5 sm:py-2 rounded-xl border-[3px] border-[#14161C] shadow-[0_4px_0_#14161C] font-display font-bold text-base sm:text-lg tracking-wide whitespace-nowrap ${
+            hasF4tSubject && nameAlign === 'right'
+              ? 'pl-2 pr-4 sm:pl-2.5 sm:pr-5'
+              : hasF4tSubject && nameAlign === 'left'
+              ? 'pl-4 pr-2 sm:pl-5 sm:pr-2.5'
+              : 'px-4 sm:px-5'
+          } ${bannerToneClass}`}
         >
-          {eventBanner.text}
+          {hasF4tSubject ? (
+            <span className="inline-flex items-center justify-center gap-1.5 align-middle">
+              {eventBanner.prefixText && <span>{eventBanner.prefixText}</span>}
+              <F4TName
+                f4tUserId={eventBanner.subjectF4tUserId}
+                inFree4Talk={inFree4Talk}
+                fallbackName={eventBanner.subjectName ?? 'Player'}
+                className="h-[24px] w-[88px] sm:w-[104px]"
+                color={bannerTextColor}
+                fontSize="17px"
+                fontWeight="700"
+                lineHeight="24px"
+                textAlign={nameAlign}
+                fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
+              />
+              {eventBanner.suffixText && <span>{eventBanner.suffixText}</span>}
+            </span>
+          ) : (
+            <span className="block truncate">{eventBanner.text}</span>
+          )}
         </div>
       )}
 

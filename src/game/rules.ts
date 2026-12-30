@@ -325,6 +325,14 @@ export function playCard(
   let targetPlayerId: string | undefined;
   let drewCount = 0;
   let eventText = `${actor.name} played ${card.value.toUpperCase()}`;
+  let eventMeta: Pick<
+    NonNullable<GameState['lastEvent']>,
+    'subjectF4tUserId' | 'subjectName' | 'prefixText' | 'suffixText'
+  > = {
+    subjectF4tUserId: actor.f4tUserId,
+    subjectName: actor.name,
+    suffixText: `played ${card.value.toUpperCase()}`,
+  };
   let eventTone: NonNullable<GameState['lastEvent']>['tone'] = nextColor;
 
   // UNO call tracking: if player drops to 1 card without pre-calling UNO, they are vulnerable!
@@ -371,6 +379,9 @@ export function playCard(
           id: eventCounter,
           text: `${actor.name} wins! +${finalPoints}`,
           tone: 'gold',
+          subjectF4tUserId: actor.f4tUserId,
+          subjectName: actor.name,
+          suffixText: `wins! +${finalPoints}`,
         },
       },
     };
@@ -386,10 +397,17 @@ export function playCard(
       targetPlayerId = players[skippedIdx].id;
       nextTurnIndex = state.currentPlayerIndex;
       eventText = `REVERSE! ${players[skippedIdx].name} skipped`;
+      eventMeta = {
+        prefixText: 'REVERSE!',
+        subjectF4tUserId: players[skippedIdx].f4tUserId,
+        subjectName: players[skippedIdx].name,
+        suffixText: 'skipped',
+      };
     } else {
       direction = direction === 1 ? -1 : 1;
       nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 1);
       eventText = `REVERSE!`;
+      eventMeta = {};
     }
     actor.lastAction = 'Reverse';
   } else if (card.value === 'skip') {
@@ -398,6 +416,11 @@ export function playCard(
     targetPlayerId = players[skippedIdx].id;
     nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 2);
     eventText = `SKIP! ${players[skippedIdx].name}`;
+    eventMeta = {
+      prefixText: 'SKIP!',
+      subjectF4tUserId: players[skippedIdx].f4tUserId,
+      subjectName: players[skippedIdx].name,
+    };
     actor.lastAction = 'Skip';
   } else if (card.value === 'draw2') {
     effect = 'draw2';
@@ -412,11 +435,18 @@ export function playCard(
     drewCount = drawRes.drawn.length;
     nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 2);
     eventText = `+2 to ${players[targetIdx].name}!`;
+    eventMeta = {
+      prefixText: '+2 to',
+      subjectF4tUserId: players[targetIdx].f4tUserId,
+      subjectName: players[targetIdx].name,
+      suffixText: '!',
+    };
     actor.lastAction = 'Draw +2';
   } else if (card.value === 'wild') {
     effect = 'wild';
     nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 1);
     eventText = `WILD → ${COLOR_LABELS[nextColor]}`;
+    eventMeta = {};
     eventTone = nextColor;
     actor.lastAction = `Wild (${COLOR_LABELS[nextColor]})`;
   } else if (card.value === 'wild4') {
@@ -432,6 +462,7 @@ export function playCard(
     drewCount = drawRes.drawn.length;
     nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 2);
     eventText = `WILD +4 → ${COLOR_LABELS[nextColor]}!`;
+    eventMeta = {};
     eventTone = 'wild';
     actor.lastAction = `Wild +4 (${COLOR_LABELS[nextColor]})`;
   } else {
@@ -470,6 +501,7 @@ export function playCard(
         id: eventCounter,
         text: eventText,
         tone: eventTone,
+        ...eventMeta,
       },
     },
   };
@@ -543,6 +575,9 @@ export function drawCard(
           id: eventCounter,
           text: `${actor.name} drew a playable card!`,
           tone: drawnCard.color === 'wild' ? 'wild' : drawnCard.color,
+          subjectF4tUserId: actor.f4tUserId,
+          subjectName: actor.name,
+          suffixText: 'drew a playable card!',
         },
       },
     };
@@ -566,6 +601,9 @@ export function drawCard(
         id: eventCounter,
         text: `${actor.name} drew & passed`,
         tone: state.activeColor,
+        subjectF4tUserId: actor.f4tUserId,
+        subjectName: actor.name,
+        suffixText: 'drew & passed',
       },
     },
   };
@@ -586,6 +624,9 @@ export function passAfterDraw(state: GameState, playerId: string): GameState {
       id: eventCounter,
       text: `${current.name} kept card`,
       tone: state.activeColor,
+      subjectF4tUserId: current.f4tUserId,
+      subjectName: current.name,
+      suffixText: 'kept card',
     },
   };
 }
@@ -613,6 +654,9 @@ export function callUno(state: GameState, playerId: string): { ok: boolean; stat
         id: eventCounter,
         text: `${target.name} shouted UNO!`,
         tone: 'gold',
+        subjectF4tUserId: target.f4tUserId,
+        subjectName: target.name,
+        suffixText: 'shouted UNO!',
       },
     },
   };
@@ -657,6 +701,10 @@ export function catchUno(
         id: eventCounter,
         text: `CAUGHT! ${target.name} draws +2`,
         tone: 'red',
+        prefixText: 'CAUGHT!',
+        subjectF4tUserId: target.f4tUserId,
+        subjectName: target.name,
+        suffixText: 'draws +2',
       },
     },
   };
