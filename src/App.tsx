@@ -40,6 +40,7 @@ import {
   DEFAULT_ROOM_CODE,
   deleteOnlineAction,
   getOrCreateLocalPlayerId,
+  isRoomFresh,
   joinSharedRoomByName,
   leaveOnlineRoom,
   pickNextAvatarColor,
@@ -50,6 +51,7 @@ import {
   subscribeToRoom,
   subscribeToRoomActions,
   subscribeToRoomPlayers,
+  touchRoomHeartbeat,
   updatePlayerSeatColor,
   updateRoomSettings,
   type OnlineActionDoc,
@@ -273,6 +275,7 @@ function UnoGameShell() {
   const seenF4tParticipantsRef = useRef<Set<string>>(new Set());
   const f4tOwnerSeededRef = useRef(false);
   const f4tGuestJoinedRef = useRef(false);
+  const f4tRejoinSentAtRef = useRef(0);
   const onlineEffectiveHostIdRef = useRef<string>(localPlayerId);
 
   gameStateRef.current = gameState;
@@ -387,6 +390,29 @@ function UnoGameShell() {
     return unsub;
   }, [f4tState.inFree4Talk, gameState.phase, isOnlineRoom, previewRoomExists]);
 
+  // Remove player from standalone Firestore room on tab close / refresh so ghost lobbies never linger
+  useEffect(() => {
+    if (!onlineRoomCode) return;
+    const handleUnload = () => {
+      leaveOnlineRoom(onlineRoomCode, localPlayerId).catch(() => {});
+    };
+    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('beforeunload', handleUnload);
+    };
+  }, [localPlayerId, onlineRoomCode]);
+
+  // Keep active standalone Firestore rooms fresh while the host is present
+  useEffect(() => {
+    if (!onlineRoomCode || !onlineRoom || onlineEffectiveHostId !== localPlayerId) return;
+    const id = window.setInterval(() => {
+      touchRoomHeartbeat(onlineRoomCode, roomVersionRef.current).catch(() => {});
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [localPlayerId, onlineEffectiveHostId, onlineRoom, onlineRoomCode]);
+
   const broadcastF4tLobby = useCallback(
     (
       players: F4TLobbyPlayer[],
@@ -418,14 +444,13 @@ function UnoGameShell() {
     []
   );
 
-  // Inside Free4Talk: automatically open the Shared Lobby for EVERYONE when the app launches!
+  // Inside Free4Talk: everyone (including Owner) lands on TitleScreen first; lobby opens only after Owner clicks Create Room
   useEffect(() => {
     if (!f4tState.inFree4Talk || !f4tState.me) return;
     if (f4tExitedLobbyToSoloRef.current) return;
     if (gameState.phase !== 'title') return;
-    // Wait briefly for PARTICIPANT_LIST when role isn't explicitly OWNER so a guest never self-promotes as owner
+    // Wait briefly for PARTICIPANT_LIST when role isn't explicitly OWNER
     if (f4tState.me.role !== 'OWNER' && f4tState.participants.length === 0) {
-      if (!inF4tLobbyRef.current) setInF4tLobby(true);
       return;
     }
 
@@ -433,59 +458,17 @@ function UnoGameShell() {
     const myId = `f4t-${me.id}`;
     const ownerUserId = f4tSdk.getOwnerId();
     const amOwner = f4tSdk.isHost();
-    const displayName = f4tSdk.getDisplayName(me, 1);
 
-    if (!inF4tLobbyRef.current) {
-      setInF4tLobby(true);
-    }
-
-    if (amOwner && !f4tOwnerSeededRef.current) {
-      f4tOwnerSeededRef.current = true;
-      const seeded = assignSeatAuthoritative(
-        f4tLobbyPlayersRef.current,
-        myId,
-        me.id,
-        displayName,
-        0,
-        f4tMaxPlayersRef.current,
-        ownerUserId
-      );
-      f4tLobbyPlayersRef.current = seeded;
-      setF4tLobbyPlayers(seeded);
-      setF4tLobbyStatus('waiting');
-      broadcastF4tLobby(seeded, 'waiting', f4tMaxPlayersRef.current, f4tFillWithBotsRef.current);
-      return;
-    }
-
+    // Guests stay on TitleScreen and request live lobby preview until they click "Join Room"
     if (!amOwner && !f4tGuestJoinedRef.current) {
-      f4tGuestJoinedRef.current = true;
-      const optimisticSeat =
-        f4tLobbyStatusRef.current === 'waiting'
-          ? findFirstOpenSeat(f4tLobbyPlayersRef.current, f4tMaxPlayersRef.current, myId)
-          : null;
-      const guestEntry: F4TLobbyPlayer = {
-        id: myId,
-        name: displayName,
-        avatarColor:
-          optimisticSeat !== null ? UNO_SEAT_ROLES[optimisticSeat].hex : UNO_SEAT_ROLES[1].hex,
-        isHost: false,
-        f4tUserId: me.id,
-        seatIndex: null,
-      };
-      const localEntry: F4TLobbyPlayer = {
-        ...guestEntry,
-        seatIndex: optimisticSeat,
-      };
-      setF4tLobbyPlayers((prev) => (prev.some((p) => p.id === myId) ? prev : [...prev, localEntry]));
+      const req: RoomPayload = { type: 'REQ_LOBBY_STATE', actionId: makeActionId(), requesterId: myId };
       if (ownerUserId) {
-        f4tSdk.sendTo(ownerUserId, { type: 'PLAYER_JOIN', actionId: makeActionId(), player: guestEntry }, 'TCP');
-        f4tSdk.sendTo(ownerUserId, { type: 'REQ_LOBBY_STATE', actionId: makeActionId(), requesterId: myId }, 'TCP');
+        f4tSdk.sendTo(ownerUserId, req, 'TCP');
       } else {
-        f4tSdk.broadcast({ type: 'PLAYER_JOIN', actionId: makeActionId(), player: guestEntry }, 'TCP');
-        f4tSdk.broadcast({ type: 'REQ_LOBBY_STATE', actionId: makeActionId(), requesterId: myId }, 'TCP');
+        f4tSdk.broadcast(req, 'TCP');
       }
     }
-  }, [broadcastF4tLobby, f4tState.inFree4Talk, f4tState.me, f4tState.participants, gameState.phase]);
+  }, [f4tState.inFree4Talk, f4tState.me, f4tState.participants, gameState.phase]);
 
   // Inside Free4Talk: sync newly arriving participants immediately (handles late joiners cleanly!)
   useEffect(() => {
@@ -538,6 +521,7 @@ function UnoGameShell() {
     }
     if (
       previewRoom &&
+      isRoomFresh(previewRoom) &&
       previewPlayers.length > 0 &&
       (previewRoom.status === 'waiting' || previewRoom.status === 'playing')
     ) {
@@ -548,7 +532,7 @@ function UnoGameShell() {
         status: previewRoom.status,
         hostName,
         players: previewPlayers,
-        maxPlayers: previewRoom.maxPlayers || 4,
+        maxPlayers: previewRoom.maxPlayers || 2,
       };
     }
     return null;
@@ -815,7 +799,22 @@ function UnoGameShell() {
     );
 
     const unsubPlayers = subscribeToRoomPlayers(onlineRoomCode, (list) => {
+      const wasListed = onlinePlayersRef.current.some((p) => p.id === localPlayerId);
+      const stillListed = list.some((p) => p.id === localPlayerId);
+      const roomNow = onlineRoomRef.current;
       setOnlinePlayers(list);
+      if (
+        wasListed &&
+        !stillListed &&
+        roomNow &&
+        roomNow.status === 'waiting' &&
+        onlineEffectiveHostIdRef.current !== localPlayerId
+      ) {
+        setOnlineRoomCode(null);
+        setOnlineRoom(null);
+        setOnlinePlayers([]);
+        setLobbyError('You were removed from the lobby by the Owner.');
+      }
     });
 
     return () => {
@@ -878,6 +877,7 @@ function UnoGameShell() {
       setInF4tLobby(true);
       soundEngine.playCardSnap();
       if (f4tSdk.isHost()) {
+        f4tOwnerSeededRef.current = true;
         const nextList = assignSeatAuthoritative(
           f4tLobbyPlayersRef.current,
           myId,
@@ -935,6 +935,8 @@ function UnoGameShell() {
       setInF4tLobby(true);
       soundEngine.playCardSnap();
       const ownerUserId = f4tSdk.getOwnerId();
+      f4tGuestJoinedRef.current = true;
+      f4tRejoinSentAtRef.current = 0;
       const guestEntry: F4TLobbyPlayer = {
         id: myId,
         name: displayName,
@@ -993,16 +995,25 @@ function UnoGameShell() {
   const handleLeaveOnlineRoom = useCallback(() => {
     if (f4tStateRef.current.inFree4Talk && f4tStateRef.current.me) {
       const myId = `f4t-${f4tStateRef.current.me.id}`;
-      f4tSdk.broadcast({ type: 'PLAYER_LEAVE', actionId: makeActionId(), playerId: myId }, 'TCP');
+      const amOwner = f4tSdk.isHost();
       setInF4tLobby(false);
       setF4tExitedLobbyToSolo(true);
       f4tOwnerSeededRef.current = false;
       f4tGuestJoinedRef.current = false;
-      setF4tLobbyPlayers((prev) => {
-        const next = prev.filter((p) => p.id !== myId);
-        if (next.length === 0) setF4tLobbyStatus('waiting');
-        return next;
-      });
+      f4tRejoinSentAtRef.current = 0;
+      if (amOwner) {
+        f4tLobbyPlayersRef.current = [];
+        setF4tLobbyPlayers([]);
+        setF4tLobbyStatus('waiting');
+        broadcastF4tLobby([], 'waiting', f4tMaxPlayersRef.current, f4tFillWithBotsRef.current);
+      } else {
+        f4tSdk.broadcast({ type: 'PLAYER_LEAVE', actionId: makeActionId(), playerId: myId }, 'TCP');
+        setF4tLobbyPlayers((prev) => {
+          const next = prev.filter((p) => p.id !== myId);
+          if (next.length === 0) setF4tLobbyStatus('waiting');
+          return next;
+        });
+      }
     }
     if (onlineRoomCode) {
       leaveOnlineRoom(onlineRoomCode, localPlayerId).catch(() => {});
@@ -1013,7 +1024,38 @@ function UnoGameShell() {
     setPendingWildCard(null);
     setRoundSummary(null);
     setGameState((prev) => ({ ...prev, phase: 'title' }));
-  }, [localPlayerId, onlineRoomCode]);
+  }, [broadcastF4tLobby, localPlayerId, onlineRoomCode]);
+
+  const handleKickPlayer = useCallback(
+    (targetPlayerId: string) => {
+      if (f4tStateRef.current.inFree4Talk && f4tStateRef.current.me) {
+        if (!f4tSdk.isHost()) return;
+        const myId = `f4t-${f4tStateRef.current.me.id}`;
+        if (targetPlayerId === myId) return;
+        const filtered = f4tLobbyPlayersRef.current.filter((p) => p.id !== targetPlayerId);
+        f4tLobbyPlayersRef.current = filtered;
+        setF4tLobbyPlayers(filtered);
+        const ownerId = f4tSdk.getOwnerId() ?? undefined;
+        f4tSdk.broadcast(
+          { type: 'PLAYER_KICK', actionId: makeActionId(), playerId: targetPlayerId, ownerId },
+          'TCP'
+        );
+        broadcastF4tLobby(
+          filtered,
+          f4tLobbyStatusRef.current,
+          f4tMaxPlayersRef.current,
+          f4tFillWithBotsRef.current
+        );
+        return;
+      }
+
+      if (onlineRoomCode && isOnlineHost && targetPlayerId !== localPlayerId) {
+        leaveOnlineRoom(onlineRoomCode, targetPlayerId).catch(() => {});
+        setOnlinePlayers((prev) => prev.filter((p) => p.id !== targetPlayerId));
+      }
+    },
+    [broadcastF4tLobby, isOnlineHost, localPlayerId, onlineRoomCode]
+  );
 
   const handleSelectSeat = useCallback(
     (seatIndex: number | null) => {
@@ -1293,6 +1335,25 @@ function UnoGameShell() {
           return;
         }
 
+        if (payload.type === 'PLAYER_KICK') {
+          if (!f4tSdk.isFromOwner(fromId, payload.ownerId)) return;
+          const filtered = f4tLobbyPlayersRef.current.filter((p) => p.id !== payload.playerId);
+          f4tLobbyPlayersRef.current = filtered;
+          setF4tLobbyPlayers(filtered);
+          const me = f4tStateRef.current.me;
+          if (me && payload.playerId === `f4t-${me.id}`) {
+            f4tGuestJoinedRef.current = false;
+            f4tRejoinSentAtRef.current = 0;
+            setInF4tLobby(false);
+            setGameMode('room');
+            setLobbyError('You were removed from the lobby by the Owner.');
+            if (gameStateRef.current.phase !== 'title') {
+              setGameState((prev) => ({ ...prev, phase: 'title' }));
+            }
+          }
+          return;
+        }
+
         if (payload.type === 'REQ_SELECT_SEAT') {
           if (!amOwner) return;
           if (f4tLobbyStatusRef.current === 'playing' && gameStateRef.current.phase !== 'title') return;
@@ -1366,8 +1427,37 @@ function UnoGameShell() {
           if (payload.status === 'waiting' || payload.status === 'playing') {
             setF4tLobbyStatus(payload.status);
           }
-          if (payload.status === 'waiting' && !f4tExitedLobbyToSoloRef.current && gameStateRef.current.phase === 'title') {
+          if (
+            payload.status === 'waiting' &&
+            !f4tExitedLobbyToSoloRef.current &&
+            gameStateRef.current.phase === 'title' &&
+            (amOwner || f4tGuestJoinedRef.current)
+          ) {
             setInF4tLobby(true);
+            const me = f4tStateRef.current.me;
+            if (!amOwner && me) {
+              const myId = `f4t-${me.id}`;
+              const alreadyListed = payload.players.some((p) => p.id === myId);
+              if (alreadyListed) {
+                f4tRejoinSentAtRef.current = 0;
+              } else if (Date.now() - f4tRejoinSentAtRef.current > 2500) {
+                f4tRejoinSentAtRef.current = Date.now();
+                const joinMsg: RoomPayload = {
+                  type: 'PLAYER_JOIN',
+                  actionId: makeActionId(),
+                  player: {
+                    id: myId,
+                    name: f4tSdk.getDisplayName(me, 2),
+                    avatarColor: UNO_SEAT_ROLES[1].hex,
+                    isHost: false,
+                    f4tUserId: me.id,
+                    seatIndex: null,
+                  },
+                };
+                if (ownerUserId) f4tSdk.sendTo(ownerUserId, joinMsg, 'TCP');
+                else f4tSdk.broadcast(joinMsg, 'TCP');
+              }
+            }
           }
           return;
         }
@@ -1743,6 +1833,7 @@ function UnoGameShell() {
           inFree4Talk
           muted={progress.muted}
           onSelectSeat={handleSelectSeat}
+          onKickPlayer={isF4tHost ? handleKickPlayer : undefined}
           onStartMatch={() => startLocalOrF4tMatch('room')}
           onChangeMaxPlayers={handleChangeMaxPlayers}
           onToggleFillBots={handleToggleFillBots}
@@ -1770,6 +1861,7 @@ function UnoGameShell() {
           inFree4Talk={false}
           muted={progress.muted}
           onSelectSeat={handleSelectSeat}
+          onKickPlayer={isOnlineHost ? handleKickPlayer : undefined}
           onStartMatch={() => startOnlineHostMatch().catch(() => {})}
           onChangeMaxPlayers={handleChangeMaxPlayers}
           onToggleFillBots={handleToggleFillBots}

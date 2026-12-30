@@ -39,6 +39,7 @@ export interface F4TLobbyPlayer {
 export type RoomPayload =
   | { type: 'PLAYER_JOIN'; actionId: string; player: F4TLobbyPlayer }
   | { type: 'PLAYER_LEAVE'; actionId: string; playerId: string }
+  | { type: 'PLAYER_KICK'; actionId: string; playerId: string; ownerId?: string }
   | { type: 'REQ_LOBBY_STATE'; actionId: string; requesterId: string }
   | {
       type: 'REQ_SELECT_SEAT';

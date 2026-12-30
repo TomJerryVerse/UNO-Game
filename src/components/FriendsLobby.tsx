@@ -14,9 +14,11 @@ import {
   LogOut,
   Play,
   Share2,
+  UserX,
   Users,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 
 export interface LobbySeatPlayer extends OnlinePlayer {
@@ -34,6 +36,7 @@ interface FriendsLobbyProps {
   inFree4Talk: boolean;
   muted?: boolean;
   onSelectSeat: (seatIndex: number | null) => void;
+  onKickPlayer?: (playerId: string) => void;
   onStartMatch: () => void;
   onChangeMaxPlayers: (count: PlayerCount) => void;
   onToggleFillBots: () => void;
@@ -91,6 +94,7 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
   inFree4Talk,
   muted = false,
   onSelectSeat,
+  onKickPlayer,
   onStartMatch,
   onChangeMaxPlayers,
   onToggleFillBots,
@@ -317,7 +321,7 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                         </span>
                         {role.label} · S{role.index + 1}
                       </span>
-                      {isMe && (
+                      {isMe ? (
                         <button
                           type="button"
                           onClick={() => onSelectSeat(null)}
@@ -325,7 +329,18 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                         >
                           Stand Up
                         </button>
-                      )}
+                      ) : isHost && onKickPlayer ? (
+                        <button
+                          type="button"
+                          onClick={() => onKickPlayer(occupant.id)}
+                          aria-label={`Kick ${occupant.name}`}
+                          title="Kick player"
+                          className="inline-flex items-center gap-1 rounded-md bg-[#5C1A16] px-2 py-1 text-[10px] font-bold text-[#FFDAD7] hover:bg-[#E13B33] hover:text-white cursor-pointer whitespace-nowrap"
+                        >
+                          <UserX className="h-3 w-3" />
+                          <span>Kick</span>
+                        </button>
+                      ) : null}
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -415,6 +430,17 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                     lineHeight="16px"
                   />
                   {s.id === myPlayerId ? <span>(You)</span> : null}
+                  {isHost && s.id !== myPlayerId && onKickPlayer && (
+                    <button
+                      type="button"
+                      onClick={() => onKickPlayer(s.id)}
+                      aria-label={`Kick ${s.name}`}
+                      title="Kick spectator"
+                      className="ml-0.5 flex h-4 w-4 items-center justify-center rounded bg-[#5C1A16] text-[#FFDAD7] hover:bg-[#E13B33] hover:text-white cursor-pointer"
+                    >
+                      <X className="h-2.5 w-2.5 stroke-[3]" />
+                    </button>
+                  )}
                 </span>
               ))}
             </div>

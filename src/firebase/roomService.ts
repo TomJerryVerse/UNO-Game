@@ -15,6 +15,7 @@ import { db, handleFirestoreError, OperationType } from './config';
 import type { CardColor, Difficulty, GameState } from '../game/types';
 
 export const DEFAULT_ROOM_CODE = 'F4TUNO';
+export const ROOM_STALE_MS = 3 * 60 * 1000;
 export const AVATAR_COLORS = ['#F2B705', '#1E6FD9', '#E13B33', '#169C54'];
 
 export type RoomStatus = 'waiting' | 'playing' | 'finished';
@@ -37,6 +38,41 @@ export interface OnlineRoomDoc {
   maxPlayers: number;
   version: number;
   gameState: GameState | null;
+  updatedAtMs?: number | null;
+}
+
+function readUpdatedAtMs(raw: unknown): number | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const ts = (raw as { updatedAt?: { toMillis?: () => number } }).updatedAt;
+  if (ts && typeof ts.toMillis === 'function') {
+    try {
+      return ts.toMillis();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function toOnlineRoomDoc(raw: Record<string, unknown>): OnlineRoomDoc {
+  const base = raw as unknown as OnlineRoomDoc;
+  return {
+    code: base.code,
+    hostId: base.hostId,
+    hostName: base.hostName,
+    status: base.status,
+    fillWithBots: Boolean(base.fillWithBots),
+    difficulty: base.difficulty,
+    maxPlayers: base.maxPlayers,
+    version: base.version,
+    gameState: base.gameState ?? null,
+    updatedAtMs: readUpdatedAtMs(raw),
+  };
+}
+
+export function isRoomFresh(room: OnlineRoomDoc | null | undefined): boolean {
+  if (!room || typeof room.updatedAtMs !== 'number') return false;
+  return Date.now() - room.updatedAtMs < ROOM_STALE_MS;
 }
 
 export interface OnlineActionDoc {
@@ -195,13 +231,14 @@ export async function createSharedRoomByHost(
         maxPlayers: safeMax,
         version: 0,
         gameState: null,
+        updatedAtMs: Date.now(),
       },
       players: [hostPlayer],
     };
   }
 
-  // Room doc already exists: reuse/reset cleanly if empty or finished, otherwise join it
-  let data = snap.data() as OnlineRoomDoc;
+  // Room doc already exists: reuse/reset cleanly if empty, stale, or finished, otherwise join it
+  let data = toOnlineRoomDoc(snap.data({ serverTimestamps: 'estimate' }) as Record<string, unknown>);
   const playersRef = collection(db, 'rooms', code, 'players');
   let playerDocs;
   try {
@@ -221,8 +258,14 @@ export async function createSharedRoomByHost(
   });
 
   const alreadyJoined = currentPlayers.some((p) => p.id === hostId);
+  const staleRoom = !isRoomFresh(data);
 
-  if (forceReset || currentPlayers.length === 0 || (!alreadyJoined && data.status === 'finished')) {
+  if (
+    forceReset ||
+    staleRoom ||
+    currentPlayers.length === 0 ||
+    (!alreadyJoined && data.status === 'finished')
+  ) {
     const nextVersion = data.version + 1;
     try {
       await updateDoc(roomRef, {
@@ -242,6 +285,7 @@ export async function createSharedRoomByHost(
         maxPlayers: safeMax,
         version: nextVersion,
         gameState: null,
+        updatedAtMs: Date.now(),
       };
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);
@@ -302,10 +346,10 @@ export async function joinSharedRoomByName(
   }
 
   if (!snap.exists()) {
-    return createSharedRoomByHost(playerId, cleanName, 4, false);
+    return createSharedRoomByHost(playerId, cleanName, 2, false);
   }
 
-  let data = snap.data() as OnlineRoomDoc;
+  let data = toOnlineRoomDoc(snap.data({ serverTimestamps: 'estimate' }) as Record<string, unknown>);
   const playersRef = collection(db, 'rooms', code, 'players');
   let playerDocs;
   try {
@@ -449,6 +493,18 @@ export async function updateRoomSettings(
   }
 }
 
+export async function touchRoomHeartbeat(code: string, currentVersion: number): Promise<void> {
+  if (!isValidRoomCode(code)) return;
+  try {
+    await updateDoc(doc(db, 'rooms', code), {
+      version: currentVersion,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal heartbeat
+  }
+}
+
 export async function pushRoomGameState(
   code: string,
   status: RoomStatus,
@@ -505,7 +561,11 @@ export function subscribeToRoom(
   return onSnapshot(
     doc(db, 'rooms', code),
     (snap) => {
-      onRoom(snap.exists() ? (snap.data() as OnlineRoomDoc) : null);
+      onRoom(
+        snap.exists()
+          ? toOnlineRoomDoc(snap.data({ serverTimestamps: 'estimate' }) as Record<string, unknown>)
+          : null
+      );
     },
     (error) => {
       if (onError) onError(error);
