@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Free4Talk App &amp; Game Builder Guide (AI Studio Blueprint)</title>
+  <style>
+    :root {
+      --bg: #071f1a;
+      --bg-soft: #0c2e26;
+      --card: #10382e;
+      --card-alt: #09241e;
+      --border: #1e5c4d;
+      --text: #f6f3ea;
+      --muted: #b8cdc5;
+      --gold: #f4be2a;
+      --gold-ink: #17181c;
+      --green: #3ddc84;
+      --red: #ff6b63;
+      --blue: #5ea6ff;
+      --code-bg: #051411;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #144d3f 0%, var(--bg) 52%);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--gold); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .wrap {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 20px 16px 64px;
+    }
+
+    header.hero {
+      background: linear-gradient(135deg, #134a3c 0%, #092720 100%);
+      border: 2px solid var(--gold);
+      border-radius: 18px;
+      padding: 24px 22px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      margin-bottom: 20px;
+    }
+
+    .badge {
+      display: inline-block;
+      background: var(--gold);
+      color: var(--gold-ink);
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 4vw, 34px);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 72ch;
+    }
+
+    .toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .toc a {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .toc a:hover {
+      background: var(--gold);
+      color: var(--gold-ink);
+      border-color: var(--gold);
+      text-decoration: none;
+    }
+
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    section.highlight {
+      border: 2px solid var(--gold);
+      background: linear-gradient(180deg, #134438 0%, #0d2f27 100%);
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: 20px;
+      line-height: 1.3;
+      color: var(--gold);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h3 {
+      margin: 16px 0 8px;
+      font-size: 15px;
+      color: #fff;
+    }
+
+    p { margin: 8px 0; color: var(--text); font-size: 14px; }
+    .muted { color: var(--muted); font-size: 13px; }
+
+    ul, ol {
+      margin: 8px 0 8px 20px;
+      padding: 0;
+      font-size: 14px;
+    }
+    li { margin: 6px 0; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    @media (max-width: 720px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .mini-card {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .mini-card strong.title {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 14px;
+      color: #fff;
+    }
+
+    .alert {
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin: 12px 0;
+      font-size: 13.5px;
+      border: 1px solid;
+    }
+    .alert-danger {
+      background: rgba(255, 107, 99, 0.12);
+      border-color: rgba(255, 107, 99, 0.65);
+      color: #ffe3e1;
+    }
+    .alert-ok {
+      background: rgba(61, 220, 132, 0.11);
+      border-color: rgba(61, 220, 132, 0.55);
+      color: #d9ffe9;
+    }
+    .alert-warn {
+      background: rgba(244, 190, 42, 0.12);
+      border-color: rgba(244, 190, 42, 0.65);
+      color: #fff3c8;
+    }
+
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #0a201b;
+      border: 1px solid var(--border);
+      border-bottom: none;
+      border-radius: 10px 10px 0 0;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+
+    .copy-btn {
+      background: var(--gold);
+      color: var(--gold-ink);
+      border: none;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn:hover { filter: brightness(1.08); }
+    .copy-btn:active { transform: translateY(1px); }
+
+    pre {
+      margin: 0;
+      padding: 13px 14px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 0 0 10px 10px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #e9f5f0;
+      white-space: pre;
+    }
+    pre.standalone {
+      border-radius: 10px;
+      margin-top: 10px;
+    }
+
+    code.inline {
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: #ffe285;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: #0a2620;
+      color: var(--gold);
+      font-weight: 700;
+    }
+    td { background: var(--card-alt); }
+
+    .steps {
+      counter-reset: step;
+      list-style: none;
+      margin: 10px 0 0;
+      padding: 0;
+    }
+    .steps li {
+      counter-increment: step;
+      position: relative;
+      padding: 10px 12px 10px 44px;
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin: 8px 0;
+    }
+    .steps li::before {
+      content: counter(step);
+      position: absolute;
+      left: 12px;
+      top: 11px;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: var(--gold-ink);
+      font-weight: 800;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .checklist {
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 0;
+    }
+    .checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 7px 10px;
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      margin: 6px 0;
+    }
+    .checklist input[type="checkbox"] {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--gold);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .table-scroll { overflow-x: auto; }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 24px;
+    }
+
+    @media print {
+      body { background: #fff; color: #111; }
+      section, header.hero, .mini-card, td, th, .steps li, .checklist li {
+        background: #fff !important;
+        color: #111 !important;
+        border-color: #ccc !important;
+        box-shadow: none !important;
+      }
+      pre { background: #f5f5f5 !important; color: #111 !important; }
+      .copy-btn, .toc { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <span class="badge">Free4Talk External App Blueprint</span>
+      <h1>Free4Talk App &amp; Game Builder Guide</h1>
+      <p>
+        A complete, copy-paste-ready handbook for <strong>any new AI Studio account, AI model, or developer</strong>.
+        Follow these exact steps to build, integrate, test, deploy on GitHub Pages, and get approved on the Free4Talk App Store on the first try.
+      </p>
+      <nav class="toc" aria-label="Guide sections">
+        <a href="#ai-prompt">1. Master AI Prompt</a>
+        <a href="#roadmap">2. Step-by-Step Flow</a>
+        <a href="#policy">3. Policy Rules</a>
+        <a href="#sdk">4. postMessage SDK</a>
+        <a href="#iframes">5. Avatar &amp; Name Iframes</a>
+        <a href="#room-flow">6. Owner &amp; Guest Rules</a>
+        <a href="#mobile">7. Mobile &amp; Sharpness</a>
+        <a href="#deploy">8. GitHub Pages Setup</a>
+        <a href="#testing">9. Dev Mode Testing</a>
+        <a href="#email">10. Submission Emails</a>
+      </nav>
+    </header>
+
+    <!-- 1. MASTER PROMPT -->
+    <section id="ai-prompt" class="highlight">
+      <h2>1. One-Click Master Prompt for Any New AI Studio Account</h2>
+      <p class="muted">
+        Start a brand-new AI Studio chat, replace <code class="inline">[GAME_NAME]</code> and <code class="inline">[GAME_DESCRIPTION]</code>, and paste this prompt (or attach this HTML file directly).
+      </p>
+      <div class="code-head">
+        <span>Copy &amp; Paste Prompt</span>
+        <button class="copy-btn" data-copy="master-prompt">Copy Prompt</button>
+      </div>
+      <pre id="master-prompt">Build a multiplayer browser game/app called "[GAME_NAME]" specifically for the Free4Talk External App Store (embedded iframe inside https://www.free4talk.com voice rooms).
+
+Game idea: [Describe your game rules, players count (default 2 players), turn flow, and win condition.]
+
+Mandatory Free4Talk Requirements (follow strictly):
+1. ZERO manual username/nickname input fields or personal data collection anywhere. Do NOT render any &lt;input&gt; asking for a player's name, email, or profile.
+2. Integrate Free4Talk's official postMessage protocol with parent origin "https://www.free4talk.com":
+   - Send { cmd: 'READY' } ONCE on startup (only if window.parent !== window).
+   - Listen for: ME, PARTICIPANT_LIST, DISPLAY_MODE, MESSAGE.
+   - Send room messages via { cmd: 'MESSAGE', protocol: 'TCP' | 'UDP', to: targetUserId, data: payload }. Never send a message to your own me.id.
+3. Display ALL player names and avatars inside Free4Talk using the official iframe endpoint:
+   https://www.free4talk.com/external-app-client.html?id=USER_ID&amp;type=avatar|name&amp;...
+   - Use sandbox="allow-scripts allow-same-origin" and pointer-events-none.
+   - NEVER use w-auto on name iframes (defaults to 300px in HTML). Always set explicit compact width + height + matching textAlign.
+   - Match sibling text around &lt;F4TName /&gt; to system sans-serif (-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif) with identical fontSize, fontWeight, lineHeight, solid color, and inline-flex items-center. Do NOT mix custom Google Fonts (like Fredoka) or CSS scale() overshoot animations next to iframes (causes baseline shift and blurry text).
+4. Room Owner vs Guest architecture:
+   - Both Owner and Guests land on the Title Screen first.
+   - Detect Owner via explicit role === 'OWNER' (fallback: lowest userId only after PARTICIPANT_LIST arrives). Wait for PARTICIPANT_LIST before assuming a non-OWNER user is host so Guests never flash Owner buttons.
+   - Inside Free4Talk: ONLY the Room Owner sees "Create Room" and "Solo vs Bots". Guests see "Waiting for room..." until the Owner creates the lobby, then Guests automatically see the live lobby card and "Join Room" button.
+   - Joining auto-assigns the first open seat (default 2-player table; Owner can adjust max players or stand/swap seats).
+   - Owner is authoritative: Guests send REQ_* actions; Owner validates and broadcasts STATE_SYNC / LOBBY_SYNC.
+   - Include an Owner-only Kick button (for seated players &amp; spectators) with an authoritative 30-second rejoin cooldown enforced by the Owner + live countdown on the kicked player's Join button.
+5. Standalone fallback outside Free4Talk:
+   - Allow testing outside Free4Talk without breaking. If using Firestore for standalone rooms, include updatedAt heartbeat (every 60s), stale room TTL filtering (3 minutes), and pagehide/beforeunload leave cleanup.
+6. Mobile &amp; cross-device polish:
+   - Use 100dvh / max-h-[88dvh], viewport-fit=cover, safe-area insets, touch-action: manipulation, min 40px touch buttons, narrow phone (320px-360px) flex wrapping/truncation, and landscape phone (@media max-height: 520px) compact layout.
+7. GitHub Pages deployment ready:
+   - vite.config.ts with base: './'
+   - public/.nojekyll (empty file)
+   - public/icon.png (EXACT 48x48 px PNG)
+   - .github/workflows/deploy.yml using Bun (oven-sh/setup-bun@v2) to build ./dist and deploy via actions/deploy-pages@v4.</pre>
+    </section>
+
+    <!-- 2. ROADMAP -->
+    <section id="roadmap">
+      <h2>2. Complete Step-by-Step Roadmap</h2>
+      <ol class="steps">
+        <li><strong>Pick an Original Name &amp; Idea:</strong> App Name max <strong>20 characters</strong>, Description max <strong>150 characters</strong>. Avoid trademarked names (like “UNO”, “Monopoly”, etc.) so approval never stalls.</li>
+        <li><strong>Build Using the Master Prompt:</strong> Paste Section 1 into AI Studio. Build the game logic cleanly with an authoritative host state model.</li>
+        <li><strong>Verify Free4Talk Policy Compliance:</strong> Zero manual name inputs, zero personal data collection, official <code class="inline">external-app-client.html</code> iframes everywhere names/avatars appear.</li>
+        <li><strong>Prepare Static Assets:</strong> Add exact <strong>48 × 48 px PNG</strong> icon at <code class="inline">public/icon.png</code>, empty <code class="inline">public/.nojekyll</code>, and set <code class="inline">base: './'</code> in <code class="inline">vite.config.ts</code>.</li>
+        <li><strong>Sync to a Public GitHub Repo &amp; Enable Pages:</strong> Push to branch <code class="inline">main</code>. In GitHub repo <em>Settings → Pages → Source</em>, select <strong>GitHub Actions</strong>.</li>
+        <li><strong>Wait for Green Build:</strong> Verify your live URL works at <code class="inline">https://&lt;username&gt;.github.io/&lt;repo&gt;/</code>.</li>
+        <li><strong>Test Inside a Real Free4Talk Room (Developer Mode):</strong> Use 2 accounts (Owner + Guest) on both Desktop and Mobile!</li>
+        <li><strong>Email Free4Talk Support:</strong> Send the template from Section 10 to <code class="inline">free4talk.help@gmail.com</code> (include your live URL, repo, and 48×48 icon).</li>
+      </ol>
+    </section>
+
+    <!-- 3. POLICY -->
+    <section id="policy">
+      <h2>3. Mandatory Free4Talk Policies (Avoid Rejection!)</h2>
+      <div class="alert alert-danger">
+        <strong>#1 Rejection Reason:</strong> Free4Talk will reject your app if it asks users to type a username or nickname — even inside a modal or optional box! Always remove all manual name inputs and use Free4Talk's official iframe integration.
+      </div>
+      <div class="grid-2">
+        <div class="mini-card">
+          <strong class="title">Must DO</strong>
+          <ul>
+            <li>Use official <code class="inline">external-app-client.html</code> for user names and avatars.</li>
+            <li>Respect Room Owner role (<code class="inline">role === 'OWNER'</code>).</li>
+            <li>Support both <code class="inline">NORMAL</code> and <code class="inline">MINIMIZED</code> display modes.</li>
+            <li>Use an exact <strong>48 × 48 px PNG</strong> icon at <code class="inline">./icon.png</code>.</li>
+            <li>Keep App Name ≤ 20 chars and Description ≤ 150 chars.</li>
+          </ul>
+        </div>
+        <div class="mini-card">
+          <strong class="title">Must NOT DO</strong>
+          <ul>
+            <li>No manual username / nickname / email <code class="inline">&lt;input&gt;</code> prompts.</li>
+            <li>No personal info collection, tracking, or login walls.</li>
+            <li>No hardcoded API secrets in client-side code.</li>
+            <li>No external popups (<code class="inline">window.alert</code>, <code class="inline">window.open</code>).</li>
+            <li>No trailing slash when pasting Endpoint URL into Free4Talk Dev Mode.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. SDK -->
+    <section id="sdk">
+      <h2>4. Official Free4Talk postMessage Protocol &amp; SDK</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Direction</th>
+              <th>Command</th>
+              <th>Purpose / Key Rules</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>App → F4T</td>
+              <td><code class="inline">READY</code></td>
+              <td>Send <strong>exactly once</strong> on startup when <code class="inline">window.parent !== window</code>.</td>
+            </tr>
+            <tr>
+              <td>F4T → App</td>
+              <td><code class="inline">ME</code></td>
+              <td>Gives current user <code class="inline">{ id, role }</code>. Sets <code class="inline">inFree4Talk = true</code>.</td>
+            </tr>
+            <tr>
+              <td>F4T → App</td>
+              <td><code class="inline">PARTICIPANT_LIST</code></td>
+              <td>Array of everyone in the room. Check <code class="inline">role === 'OWNER'</code> to find the real Room Owner.</td>
+            </tr>
+            <tr>
+              <td>F4T → App</td>
+              <td><code class="inline">DISPLAY_MODE</code></td>
+              <td>Either <code class="inline">'NORMAL'</code> or <code class="inline">'MINIMIZED'</code>.</td>
+            </tr>
+            <tr>
+              <td>Both Ways</td>
+              <td><code class="inline">MESSAGE</code></td>
+              <td>Peer/room data with <code class="inline">protocol: 'TCP' | 'UDP'</code>. <strong>Never send to your own <code class="inline">me.id</code>.</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code-head">
+        <span>src/free4talk/sdk.ts (Minimal Battle-Tested Template)</span>
+        <button class="copy-btn" data-copy="sdk-code">Copy SDK</button>
+      </div>
+      <pre id="sdk-code">export const F4T_PARENT_ORIGIN = 'https://www.free4talk.com';
+
+export interface F4TUser {
+  id: string;
+  role?: 'OWNER' | 'GUEST' | string;
+}
+
+class Free4TalkSDK {
+  private readySent = false;
+  public inFree4Talk = false;
+  public me: F4TUser | null = null;
+  public participants: F4TUser[] = [];
+
+  public init(onUpdate: () =&gt; void, onMessage: (fromId: string, payload: any) =&gt; void) {
+    window.addEventListener('message', (event: MessageEvent) =&gt; {
+      if (event.origin !== F4T_PARENT_ORIGIN &amp;&amp; event.source !== window.parent) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+
+      if (data.cmd === 'ME' &amp;&amp; data.data?.id) {
+        this.inFree4Talk = true;
+        this.me = { id: String(data.data.id), role: data.data.role };
+        onUpdate();
+      } else if (data.cmd === 'PARTICIPANT_LIST' &amp;&amp; Array.isArray(data.data)) {
+        this.inFree4Talk = true;
+        this.participants = data.data
+          .filter((u: any) =&gt; u &amp;&amp; typeof u === 'object' &amp;&amp; 'id' in u)
+          .map((u: any) =&gt; ({ id: String(u.id), role: u.role }));
+        onUpdate();
+      } else if (data.cmd === 'MESSAGE' &amp;&amp; data.data) {
+        const fromId = String(data.from || data.fromId || data.sender || data.data.from || '');
+        const payload = data.data.payload ?? data.data;
+        if (payload &amp;&amp; typeof payload === 'object' &amp;&amp; 'type' in payload) {
+          onMessage(fromId, payload);
+        }
+      }
+    });
+
+    if (!this.readySent &amp;&amp; window.parent &amp;&amp; window.parent !== window) {
+      this.readySent = true;
+      window.parent.postMessage({ cmd: 'READY' }, F4T_PARENT_ORIGIN);
+    }
+  }
+
+  public getOwnerId(): string | null {
+    if (!this.inFree4Talk) return null;
+    const all = new Map&lt;string, F4TUser&gt;();
+    for (const p of this.participants) all.set(p.id, p);
+    if (this.me) all.set(this.me.id, this.me);
+    const list = Array.from(all.values());
+    const explicit = list.find((u) =&gt; u.role === 'OWNER');
+    if (explicit) return explicit.id;
+    if (list.length === 0) return this.me?.id ?? null;
+    list.sort((a, b) =&gt; a.id.localeCompare(b.id));
+    return list[0].id;
+  }
+
+  public sendTo(targetId: string, payload: unknown, protocol: 'TCP' | 'UDP' = 'TCP') {
+    if (!this.inFree4Talk || !this.me || targetId === this.me.id) return;
+    window.parent.postMessage(
+      { cmd: 'MESSAGE', protocol, to: targetId, data: payload },
+      F4T_PARENT_ORIGIN
+    );
+  }
+
+  public broadcast(payload: unknown, protocol: 'TCP' | 'UDP' = 'TCP') {
+    if (!this.inFree4Talk || !this.me) return;
+    for (const p of this.participants) {
+      if (p.id !== this.me.id) this.sendTo(p.id, payload, protocol);
+    }
+  }
+
+  public getAvatarUrl(userId: string) {
+    const params = new URLSearchParams({ id: userId, type: 'avatar', width: '100%', height: '100%' });
+    return `${F4T_PARENT_ORIGIN}/external-app-client.html?${params.toString()}`;
+  }
+
+  public getNameUrl(userId: string, opts: Record&lt;string, string&gt; = {}) {
+    const params = new URLSearchParams({
+      id: userId,
+      type: 'name',
+      width: '100%',
+      height: '100%',
+      whiteSpace: 'nowrap',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif",
+      fontSize: '13px',
+      fontWeight: '700',
+      lineHeight: '18px',
+      color: '#FFF9EE',
+      ...opts,
+    });
+    return `${F4T_PARENT_ORIGIN}/external-app-client.html?${params.toString()}`;
+  }
+}
+
+export const f4tSdk = new Free4TalkSDK();</pre>
+    </section>
+
+    <!-- 5. IFRAMES -->
+    <section id="iframes">
+      <h2>5. Avatar &amp; Name Iframes (Real Bugs We Already Solved!)</h2>
+      <p>Free4Talk renders player names and avatars inside cross-origin iframes. Use these exact patterns to avoid ugly gaps, blurry text, and mismatched baselines:</p>
+
+      <div class="alert alert-warn">
+        <strong>4 Critical Gotchas Learned from Production:</strong>
+        <ol style="margin-bottom:0">
+          <li><strong>Never use <code class="inline">w-auto</code> on an iframe:</strong> HTML iframes default to <strong>300px wide</strong>! Always set explicit compact width (e.g. <code class="inline">w-[86px] h-[18px]</code>) and match <code class="inline">textAlign</code> (<code class="inline">right</code> when before text like <code class="inline">Name's turn</code>, <code class="inline">left</code> when after text like <code class="inline">Lobby by Name</code>).</li>
+          <li><strong>Do NOT mix Google Fonts next to <code class="inline">F4TName</code>:</strong> Free4Talk's cross-origin iframe does <em>not</em> load your app's Google Font (like <code class="inline">Fredoka</code>). Always use the system sans-serif stack on both sides: <code class="inline">-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif</code>.</li>
+          <li><strong>No CSS <code class="inline">scale()</code> overshoot animations on text banners:</strong> Animating <code class="inline">scale(0.72) → scale(1.06) → scale(1)</code> causes Chromium to render your HTML text blurry next to the sharp native iframe compositor surface. Use pure <code class="inline">translate()</code> instead.</li>
+          <li><strong>Solid colors + matching flex box height:</strong> Avoid translucent text like <code class="inline">text-white/90</code> next to solid iframe text. Wrap sibling spans in <code class="inline">inline-flex h-[18px] items-center leading-[18px]</code> with exact matching <code class="inline">fontSize</code> and <code class="inline">lineHeight</code>.</li>
+        </ol>
+      </div>
+
+      <div class="code-head">
+        <span>CSS Helper (.font-f4t) + Safe Banner Animation</span>
+        <button class="copy-btn" data-copy="css-fix">Copy CSS</button>
+      </div>
+      <pre id="css-fix">.font-f4t {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
+}
+
+@keyframes popBanner {
+  0%   { opacity: 0; transform: translate(-50%, -14px); }
+  16%  { opacity: 1; transform: translate(-50%, 0px); }
+  82%  { opacity: 1; transform: translate(-50%, 0px); }
+  100% { opacity: 0; transform: translate(-50%, -10px); }
+}</pre>
+      <p class="muted">Always put <code class="inline">sandbox="allow-scripts allow-same-origin"</code> and <code class="inline">pointer-events-none</code> on every Free4Talk avatar/name iframe so clicks pass cleanly to your buttons.</p>
+    </section>
+
+    <!-- 6. ROOM FLOW -->
+    <section id="room-flow">
+      <h2>6. Recommended Multiplayer Room UX (Owner &amp; Guest)</h2>
+      <div class="grid-2">
+        <div class="mini-card">
+          <strong class="title">Room Owner (Creator)</strong>
+          <ul>
+            <li>Lands on the Title Screen first.</li>
+            <li>Sees both <strong>Friends Room</strong> and <strong>Solo vs Bots</strong> tabs.</li>
+            <li>Clicks <strong>+ Create Room</strong> to broadcast the live lobby to everyone in the voice room.</li>
+            <li>Controls player count (default <strong>2 Players</strong>), bots fill, start game, return to lobby.</li>
+            <li>Can <strong>Kick</strong> any seated player or spectator.</li>
+          </ul>
+        </div>
+        <div class="mini-card">
+          <strong class="title">Guests (Other Room Members)</strong>
+          <ul>
+            <li>Do <strong>NOT</strong> see Create Room or Solo vs Bots inside Free4Talk (keeps everyone playing together!).</li>
+            <li>Wait on a compact <strong>“Waiting for room…”</strong> card until the Owner opens the lobby.</li>
+            <li>Once created, immediately see <strong>Lobby by [Owner]</strong> + <strong>Join Room</strong>.</li>
+            <li>Auto-assigned to the first open seat on join (no extra seat-pick click required).</li>
+            <li>If kicked, blocked for <strong>30 seconds</strong> with a live countdown button (enforced authoritatively by Owner).</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>Important Edge Case: Prevent Owner UI Flash</h3>
+      <p class="muted">
+        When a Guest opens the app, <code class="inline">ME</code> can arrive slightly before <code class="inline">PARTICIPANT_LIST</code>.
+        Until <code class="inline">PARTICIPANT_LIST</code> has arrived, return <code class="inline">isHost = false</code> for anyone whose role isn't explicitly <code class="inline">'OWNER'</code>. That prevents Guests from ever briefly seeing the Owner's Create Room button.
+      </p>
+
+      <h3>If Using Standalone Rooms (Outside Free4Talk)</h3>
+      <ul>
+        <li>Store an <code class="inline">updatedAt</code> server timestamp and send a host heartbeat every <strong>60 seconds</strong>.</li>
+        <li>Ignore/hide stale rooms older than <strong>3 minutes</strong> so abandoned lobbies never haunt new visitors.</li>
+        <li>Call leave/cleanup on <code class="inline">pagehide</code> and <code class="inline">beforeunload</code>.</li>
+      </ul>
+    </section>
+
+    <!-- 7. MOBILE -->
+    <section id="mobile">
+      <h2>7. Mobile &amp; Cross-Device Checklist</h2>
+      <ul class="checklist">
+        <li><input type="checkbox" id="c1"><label for="c1">Use <code class="inline">viewport-fit=cover</code> in <code class="inline">index.html</code> and <code class="inline">height: 100dvh</code> on root + <code class="inline">max-h-[88dvh]</code> on modals (prevents mobile address-bar cutoff).</label></li>
+        <li><input type="checkbox" id="c2"><label for="c2">Add <code class="inline">touch-action: manipulation</code> on buttons and root to prevent accidental double-tap zoom delays.</label></li>
+        <li><input type="checkbox" id="c3"><label for="c3">Keep primary buttons at least <code class="inline">40px</code> tall for comfortable thumb taps.</label></li>
+        <li><input type="checkbox" id="c4"><label for="c4">Test narrow phones (320px–360px): use <code class="inline">min-w-0</code>, <code class="inline">flex-wrap</code>, <code class="inline">truncate</code>, and compact icon/button padding on seat cards.</label></li>
+        <li><input type="checkbox" id="c5"><label for="c5">Add compact landscape CSS (<code class="inline">@media (max-height: 520px)</code>) so phones rotated sideways never clip cards or action bars.</label></li>
+        <li><input type="checkbox" id="c6"><label for="c6">Keep floating banners within <code class="inline">max-w-[94vw]</code> and slightly higher on mobile (<code class="inline">top-[15%] sm:top-[19%]</code>).</label></li>
+      </ul>
+    </section>
+
+    <!-- 8. DEPLOY -->
+    <section id="deploy">
+      <h2>8. GitHub Pages Setup (Exact Working Config)</h2>
+      <ul>
+        <li><strong><code class="inline">vite.config.ts</code>:</strong> Set <code class="inline">base: './'</code> (relative paths so assets work under <code class="inline">/&lt;repo-name&gt;/</code>).</li>
+        <li><strong><code class="inline">public/.nojekyll</code>:</strong> Create an empty file so GitHub Pages serves everything cleanly.</li>
+        <li><strong><code class="inline">public/icon.png</code>:</strong> Exact <strong>48 × 48 px PNG</strong> (referenced as <code class="inline">./icon.png</code>).</li>
+        <li><strong>GitHub Repo Settings:</strong> Repo must be <strong>Public</strong>. Go to <em>Settings → Pages → Build and deployment → Source:</em> <strong>GitHub Actions</strong>.</li>
+      </ul>
+
+      <div class="code-head">
+        <span>.github/workflows/deploy.yml (Bun + Vite + GitHub Pages)</span>
+        <button class="copy-btn" data-copy="gh-yml">Copy Workflow</button>
+      </div>
+      <pre id="gh-yml">name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: ['main']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile || bun install
+
+      - name: Build production bundle
+        run: bun run build
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4</pre>
+    </section>
+
+    <!-- 9. TESTING -->
+    <section id="testing">
+      <h2>9. Free4Talk Developer Mode Testing Checklist</h2>
+      <p>Open any Free4Talk voice room with Developer Mode enabled:</p>
+      <pre class="standalone">https://www.free4talk.com/room/&lt;ROOM_ID&gt;?app-store-dev=true&amp;keep-chat=true</pre>
+      <div class="alert alert-ok">
+        <strong>Endpoint URL tip:</strong> Paste your GitHub Pages URL <strong>WITHOUT a trailing slash</strong>:<br />
+        ✅ <code class="inline">https://username.github.io/repo-name</code> &nbsp;|&nbsp;
+        ❌ <code class="inline">https://username.github.io/repo-name/</code>
+      </div>
+      <ul class="checklist">
+        <li><input type="checkbox" id="t1"><label for="t1">Test with <strong>2 accounts</strong> (Owner + Guest) in the same room simultaneously.</label></li>
+        <li><input type="checkbox" id="t2"><label for="t2">Confirm real Free4Talk names &amp; avatars load everywhere (no "Player 1" fallbacks, no manual name input).</label></li>
+        <li><input type="checkbox" id="t3"><label for="t3">Confirm Guests see <em>Waiting for room…</em> until Owner clicks Create Room, then see <em>Join Room</em>.</label></li>
+        <li><input type="checkbox" id="t4"><label for="t4">Confirm joining puts Guest directly into the next open seat and game actions sync in real time.</label></li>
+        <li><input type="checkbox" id="t5"><label for="t5">Confirm Owner Kick works and kicked Guest cannot rejoin for 30 seconds (even after refresh).</label></li>
+        <li><input type="checkbox" id="t6"><label for="t6">Confirm text alignment &amp; crispness next to every <code class="inline">F4TName</code> iframe (turn text, event banners, lobby, winner modal).</label></li>
+        <li><input type="checkbox" id="t7"><label for="t7">Test on a real phone (portrait AND landscape) — zero overlapping or cut-off buttons.</label></li>
+      </ul>
+    </section>
+
+    <!-- 10. EMAIL -->
+    <section id="email">
+      <h2>10. Email Templates for Free4Talk Submission</h2>
+      <p class="muted">Send to <strong><code class="inline">free4talk.help@gmail.com</code></strong> · Subject: <strong>Request to Publish an External App on Free4Talk</strong></p>
+
+      <div class="code-head">
+        <span>Template A — New App Submission</span>
+        <button class="copy-btn" data-copy="mail-new">Copy Email</button>
+      </div>
+      <pre id="mail-new">Hello Free4Talk Team,
+
+I would like to request publishing my external app on the Free4Talk App Store. Here are the app details:
+
+App Name: [MAX 20 CHARS]
+App Description: [MAX 150 CHARS]
+GitHub Username: [YOUR_GITHUB_USERNAME]
+GitHub Repository: https://github.com/[YOUR_GITHUB_USERNAME]/[REPO_NAME]
+Live URL (GitHub Pages): https://[YOUR_GITHUB_USERNAME].github.io/[REPO_NAME]/
+Free4Talk Endpoint URL: https://[YOUR_GITHUB_USERNAME].github.io/[REPO_NAME]
+App Icon: 48x48 PNG (included as icon.png in the build root)
+Contact Email: [YOUR_EMAIL]
+Free4Talk Profile ID: [YOUR_F4T_ID]
+
+Notes:
+- Uses official Free4Talk External App API (real-time room messages, Room Owner permissions, and official avatar/name iframes with zero manual username input).
+- Public repo deployed automatically via GitHub Pages.
+- Tested in Free4Talk Developer Mode across Owner and Guest accounts on desktop and mobile.
+
+Thank you for your review!
+
+Best regards,
+[YOUR_NAME]</pre>
+
+      <div class="code-head">
+        <span>Template B — Re-test Reply (After Fixing Policy Feedback)</span>
+        <button class="copy-btn" data-copy="mail-retest">Copy Reply</button>
+      </div>
+      <pre id="mail-retest">Hi Free4Talk Team,
+
+Thank you for the feedback! We have updated [APP_NAME] to resolve the issues mentioned:
+
+1. Removed Manual Name Input: There are no username/nickname input fields or prompts anywhere in the app. No personal information is collected.
+2. Official Free4Talk User Profile Iframes: Names and avatars are loaded directly via external-app-client.html (type=name and type=avatar) across the lobby, seats, banners, and results screen.
+3. Tested in Developer Mode: Verified live inside a Free4Talk room across Owner and Guest accounts on desktop and mobile.
+
+Live URL: https://[YOUR_GITHUB_USERNAME].github.io/[REPO_NAME]/
+GitHub Repository: https://github.com/[YOUR_GITHUB_USERNAME]/[REPO_NAME]
+
+Please feel free to re-test when convenient, and let us know if anything else needs adjustment.
+
+Best regards,
+[YOUR_GITHUB_USERNAME]</pre>
+    </section>
+
+    <footer>
+      Built as a reusable Free4Talk External App Blueprint · Save or attach this HTML file in any new AI Studio session for instant compliance.
+    </footer>
+  </div>
+
+  <script>
+    document.querySelectorAll('.copy-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-copy');
+        var el = id ? document.getElementById(id) : null;
+        if (!el) return;
+        var text = el.textContent || '';
+        var orig = btn.textContent;
+        function markCopied() {
+          btn.textContent = 'Copied!';
+          setTimeout(function () { btn.textContent = orig; }, 1600);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(markCopied).catch(function () {
+            fallbackCopy(text, markCopied);
+          });
+        } else {
+          fallbackCopy(text, markCopied);
+        }
+      });
+    });
+
+    function fallbackCopy(text, done) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      done();
+    }
+  </script>
+</body>
+</html>
