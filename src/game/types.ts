@@ -63,6 +63,7 @@ export interface LastPlayInfo {
 export interface RoundSummary {
   winnerId: string;
   winnerName: string;
+  winnerF4tUserId?: string;
   winnerIsHuman: boolean;
   pointsEarned: number;
   basePoints: number;
@@ -72,7 +73,7 @@ export interface RoundSummary {
   wonWithWild: boolean;
   unoCatchesThisMatch: number;
   elapsedSeconds: number;
-  cardsLeftByPlayer: { id: string; name: string; count: number; value: number }[];
+  cardsLeftByPlayer: { id: string; name: string; f4tUserId?: string; count: number; value: number }[];
   newlyUnlockedBadges: string[];
   modeKey: ModeKey;
   rankTitle: string;

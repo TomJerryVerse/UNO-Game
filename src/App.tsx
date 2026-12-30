@@ -42,12 +42,10 @@ import {
   getOrCreateLocalPlayerId,
   joinSharedRoomByName,
   leaveOnlineRoom,
-  loadSavedPlayerName,
   pickNextAvatarColor,
   pushRoomGameState,
   resolveEffectiveHostId,
   sanitizePlayerName,
-  savePlayerName,
   sendOnlineAction,
   subscribeToRoom,
   subscribeToRoomActions,
@@ -59,6 +57,7 @@ import {
   type OnlineRoomDoc,
 } from './firebase/roomService';
 import { ColorShapeMark, SUIT_PALETTE, UnoCardSvg } from './components/UnoCardSvg';
+import { F4TAvatar, F4TName } from './components/F4TProfile';
 import { TableFxLayer } from './components/TableFxLayer';
 import { TitleScreen, type LiveLobbyPreview } from './components/TitleScreen';
 import { FriendsLobby } from './components/FriendsLobby';
@@ -192,7 +191,6 @@ class GameErrorBoundary extends React.Component<
 
 function UnoGameShell() {
   const [progress, setProgress] = useState<ProgressData>(() => loadProgress());
-  const [playerName, setPlayerName] = useState<string>(() => loadSavedPlayerName());
   const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [lobbyBusy, setLobbyBusy] = useState(false);
 
@@ -233,7 +231,7 @@ function UnoGameShell() {
   const roomVersionRef = useRef<number>(0);
 
   const [gameState, setGameState] = useState<GameState>(() =>
-    createInitialMatch(createSoloSeeds(progress.preferredPlayers, loadSavedPlayerName() || 'You'), {
+    createInitialMatch(createSoloSeeds(progress.preferredPlayers, 'You'), {
       mode: 'solo',
       difficulty: 'normal',
       phase: 'title',
@@ -423,7 +421,7 @@ function UnoGameShell() {
     const myId = `f4t-${me.id}`;
     const ownerUserId = f4tSdk.getOwnerId();
     const amOwner = f4tSdk.isHost();
-    const displayName = sanitizePlayerName(playerName) || f4tSdk.getDisplayName(me, 1);
+    const displayName = f4tSdk.getDisplayName(me, 1);
 
     if (!inF4tLobbyRef.current) {
       setInF4tLobby(true);
@@ -466,7 +464,7 @@ function UnoGameShell() {
         f4tSdk.broadcast({ type: 'REQ_LOBBY_STATE', actionId: makeActionId(), requesterId: myId }, 'TCP');
       }
     }
-  }, [broadcastF4tLobby, f4tState.inFree4Talk, f4tState.me, f4tState.participants, gameState.phase, playerName]);
+  }, [broadcastF4tLobby, f4tState.inFree4Talk, f4tState.me, f4tState.participants, gameState.phase]);
 
   // Inside Free4Talk: sync newly arriving participants immediately (handles late joiners cleanly!)
   useEffect(() => {
@@ -533,13 +531,6 @@ function UnoGameShell() {
     }
     return null;
   }, [f4tLobbyPlayers, f4tLobbyStatus, f4tMaxPlayers, f4tState.inFree4Talk, previewPlayers, previewRoom]);
-
-  // Pre-fill name from Free4Talk profile if available and user hasn't set one yet
-  useEffect(() => {
-    if (f4tState.me?.name && !playerName.trim()) {
-      setPlayerName(sanitizePlayerName(f4tState.me.name));
-    }
-  }, [f4tState.me?.name, playerName]);
 
   // Mirror phase to document.body.dataset.state for testability
   useEffect(() => {
@@ -852,20 +843,15 @@ function UnoGameShell() {
     startOnlineHostMatch,
   ]);
 
-  // Create a room lobby as Host (so friends immediately see it live and tap Join Lobby)
+  // Create a room lobby as Host (no manual username prompt — uses Free4Talk profile or auto label)
   const handleCreateRoom = useCallback(async () => {
-    const cleanName = sanitizePlayerName(playerName);
-    if (!cleanName) {
-      setLobbyError('Please enter your name first!');
-      return;
-    }
     setLobbyError(null);
-    savePlayerName(cleanName);
     soundEngine.unlock();
 
     if (f4tStateRef.current.inFree4Talk && f4tStateRef.current.me) {
       const me = f4tStateRef.current.me;
       const myId = `f4t-${me.id}`;
+      const displayName = f4tSdk.getDisplayName(me, 1);
       setF4tExitedLobbyToSolo(false);
       setInF4tLobby(true);
       soundEngine.playCardSnap();
@@ -874,7 +860,7 @@ function UnoGameShell() {
           f4tLobbyPlayersRef.current,
           myId,
           me.id,
-          cleanName,
+          displayName,
           0,
           f4tMaxPlayersRef.current,
           f4tSdk.getOwnerId()
@@ -892,9 +878,10 @@ function UnoGameShell() {
       return;
     }
 
+    const autoName = `Player ${localPlayerId.slice(-3).toUpperCase()}`;
     setLobbyBusy(true);
     try {
-      const res = await createSharedRoomByHost(localPlayerId, cleanName, 4, false, true);
+      const res = await createSharedRoomByHost(localPlayerId, autoName, 4, false, true);
       if (!res.ok) {
         setLobbyError(res.error);
       } else {
@@ -910,30 +897,25 @@ function UnoGameShell() {
     } finally {
       setLobbyBusy(false);
     }
-  }, [broadcastF4tLobby, localPlayerId, playerName]);
+  }, [broadcastF4tLobby, localPlayerId]);
 
-  // Unified Name-Only Room Join (Free4Talk voice room SDK when inside F4T, Firestore shared room standalone)
+  // Unified Room Join (Free4Talk voice room SDK when inside F4T, Firestore shared room standalone)
   const handleJoinRoomByName = useCallback(async () => {
-    const cleanName = sanitizePlayerName(playerName);
-    if (!cleanName) {
-      setLobbyError('Please enter your name first!');
-      return;
-    }
     setLobbyError(null);
-    savePlayerName(cleanName);
     soundEngine.unlock();
 
     // Inside a Free4Talk voice room: enter Shared Lobby & sync with Room Owner
     if (f4tStateRef.current.inFree4Talk && f4tStateRef.current.me) {
       const me = f4tStateRef.current.me;
       const myId = `f4t-${me.id}`;
+      const displayName = f4tSdk.getDisplayName(me, 1);
       setF4tExitedLobbyToSolo(false);
       setInF4tLobby(true);
       soundEngine.playCardSnap();
       const ownerUserId = f4tSdk.getOwnerId();
       const guestEntry: F4TLobbyPlayer = {
         id: myId,
-        name: cleanName,
+        name: displayName,
         avatarColor: UNO_SEAT_ROLES[1].hex,
         isHost: f4tSdk.isHost(),
         f4tUserId: me.id,
@@ -944,7 +926,7 @@ function UnoGameShell() {
           f4tLobbyPlayersRef.current,
           myId,
           me.id,
-          cleanName,
+          displayName,
           0,
           f4tMaxPlayersRef.current,
           ownerUserId
@@ -964,10 +946,11 @@ function UnoGameShell() {
       return;
     }
 
-    // Outside Free4Talk: join the live shared Firestore lobby using just your name
+    // Outside Free4Talk: join the live shared Firestore lobby with an automatic non-personal player label
+    const autoName = `Player ${localPlayerId.slice(-3).toUpperCase()}`;
     setLobbyBusy(true);
     try {
-      const res = await joinSharedRoomByName(localPlayerId, cleanName, difficulty);
+      const res = await joinSharedRoomByName(localPlayerId, autoName, difficulty);
       if (!res.ok) {
         setLobbyError(res.error);
       } else {
@@ -983,7 +966,7 @@ function UnoGameShell() {
     } finally {
       setLobbyBusy(false);
     }
-  }, [broadcastF4tLobby, difficulty, localPlayerId, playerName]);
+  }, [broadcastF4tLobby, difficulty, localPlayerId]);
 
   const handleLeaveOnlineRoom = useCallback(() => {
     if (f4tStateRef.current.inFree4Talk && f4tStateRef.current.me) {
@@ -1013,7 +996,7 @@ function UnoGameShell() {
   const handleSelectSeat = useCallback(
     (seatIndex: number | null) => {
       soundEngine.unlock();
-      const cleanName = sanitizePlayerName(playerName) || (f4tStateRef.current.me ? f4tSdk.getDisplayName(f4tStateRef.current.me, 1) : 'Player');
+      const displayName = f4tStateRef.current.me ? f4tSdk.getDisplayName(f4tStateRef.current.me, 1) : 'Player';
 
       if (f4tStateRef.current.inFree4Talk && f4tStateRef.current.me) {
         const me = f4tStateRef.current.me;
@@ -1023,7 +1006,7 @@ function UnoGameShell() {
             f4tLobbyPlayersRef.current,
             myId,
             me.id,
-            cleanName,
+            displayName,
             seatIndex,
             f4tMaxPlayersRef.current,
             f4tSdk.getOwnerId()
@@ -1039,7 +1022,7 @@ function UnoGameShell() {
             actionId: makeActionId(),
             playerId: myId,
             f4tUserId: me.id,
-            name: cleanName,
+            name: displayName,
             seatIndex,
           };
           if (ownerUserId) {
@@ -1062,7 +1045,7 @@ function UnoGameShell() {
         soundEngine.playCardSnap();
       }
     },
-    [broadcastF4tLobby, localPlayerId, onlineRoom, onlineRoomCode, playerName]
+    [broadcastF4tLobby, localPlayerId, onlineRoom, onlineRoomCode]
   );
 
   const handleReturnToLobby = useCallback(() => {
@@ -1138,8 +1121,6 @@ function UnoGameShell() {
     (modeOverride?: GameMode) => {
       soundEngine.unlock();
       const targetMode = modeOverride ?? gameMode;
-      const cleanName = sanitizePlayerName(playerName) || 'You';
-      if (playerName.trim()) savePlayerName(cleanName);
 
       let seeds: PlayerSeed[];
       if (targetMode === 'room' && f4tStateRef.current.inFree4Talk) {
@@ -1175,7 +1156,7 @@ function UnoGameShell() {
         }
         if (seeds.length < 2) return;
       } else {
-        seeds = createSoloSeeds(playerCount, cleanName);
+        seeds = createSoloSeeds(playerCount, 'You');
       }
 
       const next = createInitialMatch(seeds, {
@@ -1203,7 +1184,7 @@ function UnoGameShell() {
         f4tSdk.broadcast({ type: 'START_MATCH', actionId: makeActionId(), state: next }, 'TCP');
       }
     },
-    [broadcastF4tLobby, difficulty, gameMode, playerCount, playerName]
+    [broadcastF4tLobby, difficulty, gameMode, playerCount]
   );
 
   // Free4Talk SDK integration (Owner-authoritative Shared Lobby + seat selection + live match sync)
@@ -1288,24 +1269,6 @@ function UnoGameShell() {
             payload.seatIndex,
             f4tMaxPlayersRef.current,
             ownerUserId
-          );
-          f4tLobbyPlayersRef.current = nextList;
-          setF4tLobbyPlayers(nextList);
-          broadcastF4tLobby(
-            nextList,
-            f4tLobbyStatusRef.current,
-            f4tMaxPlayersRef.current,
-            f4tFillWithBotsRef.current
-          );
-          return;
-        }
-
-        if (payload.type === 'REQ_UPDATE_NAME') {
-          if (!amOwner) return;
-          const cleanName = sanitizePlayerName(payload.name);
-          if (!cleanName) return;
-          const nextList = f4tLobbyPlayersRef.current.map((p) =>
-            p.id === payload.playerId ? { ...p, name: cleanName } : p
           );
           f4tLobbyPlayersRef.current = nextList;
           setF4tLobbyPlayers(nextList);
@@ -1646,36 +1609,6 @@ function UnoGameShell() {
     });
   };
 
-  const handleChangeName = (name: string) => {
-    setPlayerName(name);
-    setLobbyError(null);
-    const clean = sanitizePlayerName(name);
-    if (clean) {
-      savePlayerName(clean);
-      if (f4tStateRef.current.inFree4Talk && f4tStateRef.current.me && inF4tLobbyRef.current) {
-        const myId = `f4t-${f4tStateRef.current.me.id}`;
-        if (f4tSdk.isHost()) {
-          const nextList = f4tLobbyPlayersRef.current.map((p) =>
-            p.id === myId ? { ...p, name: clean } : p
-          );
-          f4tLobbyPlayersRef.current = nextList;
-          setF4tLobbyPlayers(nextList);
-          broadcastF4tLobby(
-            nextList,
-            f4tLobbyStatusRef.current,
-            f4tMaxPlayersRef.current,
-            f4tFillWithBotsRef.current
-          );
-        } else {
-          const ownerUserId = f4tSdk.getOwnerId();
-          const req: RoomPayload = { type: 'REQ_UPDATE_NAME', actionId: makeActionId(), playerId: myId, name: clean };
-          if (ownerUserId) f4tSdk.sendTo(ownerUserId, req, 'TCP');
-          else f4tSdk.broadcast(req, 'TCP');
-        }
-      }
-    }
-  };
-
   const togglePause = useCallback(() => {
     setGameState((prev) => {
       if (prev.phase === 'playing') return { ...prev, phase: 'paused' };
@@ -1767,14 +1700,13 @@ function UnoGameShell() {
         <FriendsLobby
           players={f4tLobbyPlayers}
           myPlayerId={f4tMyPlayerId}
-          myName={playerName}
+          myF4tUserId={f4tState.me?.id}
           hostId={f4tLobbyHostId}
           isHost={isF4tHost}
           maxPlayers={f4tMaxPlayers}
           fillWithBots={f4tFillWithBots}
           inFree4Talk
           muted={progress.muted}
-          onChangeName={handleChangeName}
           onSelectSeat={handleSelectSeat}
           onStartMatch={() => startLocalOrF4tMatch('room')}
           onChangeMaxPlayers={handleChangeMaxPlayers}
@@ -1796,14 +1728,12 @@ function UnoGameShell() {
         <FriendsLobby
           players={onlinePlayers}
           myPlayerId={localPlayerId}
-          myName={playerName}
           hostId={onlineEffectiveHostId}
           isHost={isOnlineHost}
           maxPlayers={roomMaxPlayers}
           fillWithBots={onlineRoom.fillWithBots}
           inFree4Talk={false}
           muted={progress.muted}
-          onChangeName={handleChangeName}
           onSelectSeat={handleSelectSeat}
           onStartMatch={() => startOnlineHostMatch().catch(() => {})}
           onChangeMaxPlayers={handleChangeMaxPlayers}
@@ -1817,20 +1747,18 @@ function UnoGameShell() {
     );
   }
 
-  /* ───────────── 2. TITLE SCREEN (NAME + JOIN ROOM / SOLO) ───────────── */
+  /* ───────────── 2. TITLE SCREEN (JOIN ROOM / SOLO) ───────────── */
   if (gameState.phase === 'title') {
     return (
       <>
         <TitleScreen
           progress={progress}
-          playerName={playerName}
           lobbyError={lobbyError}
           busy={lobbyBusy}
           liveLobby={liveLobby}
           playerCount={playerCount}
           gameMode={gameMode}
           f4tState={f4tState}
-          onChangeName={handleChangeName}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoomByName}
           onSelectPlayers={handleSelectPlayers}
@@ -1895,25 +1823,24 @@ function UnoGameShell() {
               : 'border-[#14161C] bg-[#0B342A]/95'
           }`}
         >
-          <div
-            className="flex h-6 w-6 sm:h-8 sm:w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#14161C] font-display text-xs sm:text-sm font-bold text-[#14161C]"
-            style={{ backgroundColor: player.avatarColor }}
-          >
-            {player.f4tUserId && f4tState.inFree4Talk ? (
-              <iframe
-                src={f4tSdk.getAvatarIframeUrl(player.f4tUserId)}
-                title={player.name}
-                className="h-full w-full border-0 pointer-events-none"
-                sandbox="allow-scripts allow-same-origin"
-              />
-            ) : (
-              player.avatarInitial
-            )}
-          </div>
+          <F4TAvatar
+            f4tUserId={player.f4tUserId}
+            inFree4Talk={f4tState.inFree4Talk}
+            fallbackText={player.avatarInitial}
+            bgColor={player.avatarColor}
+            className="h-6 w-6 sm:h-8 sm:w-8 text-xs sm:text-sm text-[#14161C]"
+          />
           <div className="min-w-0 leading-tight">
-            <div className="max-w-[54px] sm:max-w-[100px] truncate text-[10px] sm:text-xs font-bold text-[#FFF9EE]">
-              {player.name}
-            </div>
+            <F4TName
+              f4tUserId={player.f4tUserId}
+              inFree4Talk={f4tState.inFree4Talk}
+              fallbackName={player.name}
+              className="h-[15px] sm:h-[17px] w-[54px] sm:w-[96px] text-[10px] sm:text-xs font-bold text-[#FFF9EE]"
+              color="#FFF9EE"
+              fontSize="11px"
+              fontWeight="700"
+              lineHeight="16px"
+            />
             <div className="flex items-center gap-1 text-[10px] font-bold tabular-nums text-[#FFD859] whitespace-nowrap">
               <span>{player.hand.length}</span>
               <span className="hidden sm:inline">{player.hand.length === 1 ? 'card' : 'cards'}</span>
@@ -2119,8 +2046,19 @@ function UnoGameShell() {
                   : 'Your Turn'}
               </span>
             ) : (
-              <span className="text-[#FFF9EE]/85">
-                {currentTurnPlayer?.name ?? 'Player'}&apos;s turn…
+              <span className="inline-flex items-center gap-1 text-[#FFF9EE]/85">
+                <F4TName
+                  f4tUserId={currentTurnPlayer?.f4tUserId}
+                  inFree4Talk={f4tState.inFree4Talk}
+                  fallbackName={currentTurnPlayer?.name ?? 'Player'}
+                  className="h-[18px] max-w-[110px] w-auto text-xs sm:text-sm font-bold text-[#FFF9EE]"
+                  color="#FFF9EE"
+                  fontSize="13px"
+                  fontWeight="700"
+                  lineHeight="18px"
+                  fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
+                />
+                <span>&apos;s turn…</span>
               </span>
             )}
           </div>
@@ -2134,20 +2072,38 @@ function UnoGameShell() {
       {/* Bottom Player Dock (or clean Spectator bar when watching a room match) */}
       {isSpectator ? (
         <div className="relative z-20 flex flex-col items-center gap-1.5 pb-3 pt-2">
-          <div className="flex items-center gap-2 rounded-xl border-2 border-[#FFD859]/80 bg-[#072821]/95 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#FFF9EE] shadow-[0_4px_0_rgba(0,0,0,0.4)]">
-            <Eye className="h-4 w-4 text-[#FFD859]" />
-            <span>
-              Spectating live match · {currentTurnPlayer?.name ?? 'Player'}&apos;s turn
-            </span>
+          <div className="flex items-center gap-1.5 rounded-xl border-2 border-[#FFD859]/80 bg-[#072821]/95 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#FFF9EE] shadow-[0_4px_0_rgba(0,0,0,0.4)]">
+            <Eye className="h-4 w-4 shrink-0 text-[#FFD859]" />
+            <span>Spectating ·</span>
+            <F4TName
+              f4tUserId={currentTurnPlayer?.f4tUserId}
+              inFree4Talk={f4tState.inFree4Talk}
+              fallbackName={currentTurnPlayer?.name ?? 'Player'}
+              className="h-[18px] max-w-[100px] w-auto text-xs sm:text-sm font-bold text-[#FFD859]"
+              color="#FFD859"
+              fontSize="13px"
+              fontWeight="700"
+              lineHeight="18px"
+            />
+            <span>&apos;s turn</span>
           </div>
         </div>
       ) : (
         <div className="relative z-20 flex flex-col items-center gap-1.5 pb-1">
           <div className="flex w-full max-w-[780px] items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2 text-xs font-bold text-[#FFF9EE]/90">
-              <span className="truncate max-w-[120px]">{myPlayer?.name ?? 'You'}</span>
+              <F4TName
+                f4tUserId={myPlayer?.f4tUserId}
+                inFree4Talk={f4tState.inFree4Talk}
+                fallbackName={myPlayer?.name ?? 'You'}
+                className="h-[18px] max-w-[120px] w-auto text-xs font-bold text-[#FFF9EE]"
+                color="#FFF9EE"
+                fontSize="12px"
+                fontWeight="700"
+                lineHeight="18px"
+              />
               <span aria-hidden="true" className="opacity-40">·</span>
-              <span className="tabular-nums">{myHand.length} cards</span>
+              <span className="tabular-nums whitespace-nowrap">{myHand.length} cards</span>
               {myPlayer?.unoCalled && myHand.length <= 2 && (
                 <span className="rounded bg-[#E13B33] px-1.5 py-0.5 font-display text-[10px] text-white">
                   UNO SAFE
@@ -2163,7 +2119,7 @@ function UnoGameShell() {
                   className="tactile-btn uno-ready-pulse flex min-h-[40px] items-center gap-1 rounded-xl border-[3px] border-[#14161C] bg-[#1E6FD9] px-3 py-1.5 font-display text-xs sm:text-sm font-bold text-white shadow-[0_4px_0_#14161C] cursor-pointer whitespace-nowrap"
                 >
                   <Zap className="h-4 w-4 fill-[#FFD859] text-[#FFD859]" />
-                  Catch {catchableOpponents[0].name}!
+                  <span>Catch +2!</span>
                 </button>
               )}
 
@@ -2267,6 +2223,7 @@ function UnoGameShell() {
           onTitle={goToTitle}
           isRoomMatch={gameState.mode === 'room'}
           isOwner={isOnlineRoom ? isOnlineHost : isF4tHost}
+          inFree4Talk={f4tState.inFree4Talk}
           onBackToLobby={handleReturnToLobby}
         />
       )}

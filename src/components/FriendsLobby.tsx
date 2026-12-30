@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import type { PlayerCount } from '../game/types';
 import type { OnlinePlayer } from '../firebase/roomService';
-import { f4tSdk, UNO_SEAT_ROLES } from '../free4talk/sdk';
+import { UNO_SEAT_ROLES } from '../free4talk/sdk';
 import { ColorShapeMark } from './UnoCardSvg';
+import { F4TAvatar, F4TName } from './F4TProfile';
 import {
   BookOpen,
   Bot,
@@ -13,7 +14,6 @@ import {
   LogOut,
   Play,
   Share2,
-  UserRound,
   Users,
   Volume2,
   VolumeX,
@@ -26,14 +26,13 @@ export interface LobbySeatPlayer extends OnlinePlayer {
 interface FriendsLobbyProps {
   players: LobbySeatPlayer[];
   myPlayerId: string;
-  myName: string;
+  myF4tUserId?: string;
   hostId: string;
   isHost: boolean;
   maxPlayers: PlayerCount;
   fillWithBots: boolean;
   inFree4Talk: boolean;
   muted?: boolean;
-  onChangeName?: (name: string) => void;
   onSelectSeat: (seatIndex: number | null) => void;
   onStartMatch: () => void;
   onChangeMaxPlayers: (count: PlayerCount) => void;
@@ -84,14 +83,13 @@ function resolveSeatMap(
 export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
   players,
   myPlayerId,
-  myName,
+  myF4tUserId,
   hostId,
   isHost,
   maxPlayers,
   fillWithBots,
   inFree4Talk,
   muted = false,
-  onChangeName,
   onSelectSeat,
   onStartMatch,
   onChangeMaxPlayers,
@@ -114,7 +112,8 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
   });
 
   const ownerPlayer = players.find((p) => p.id === hostId) ?? players.find((p) => p.isHost) ?? players[0];
-  const ownerName = ownerPlayer?.name ?? (isHost ? myName || 'You' : 'Owner');
+  const ownerName = ownerPlayer?.name ?? (isHost ? 'You' : 'Owner');
+  const ownerF4tUserId = ownerPlayer?.f4tUserId;
   const activeRoles = UNO_SEAT_ROLES.slice(0, maxPlayers);
   const canOwnerStart = isHost && (seatedPlayers.length >= 2 || (fillWithBots && maxPlayers >= 2));
 
@@ -234,22 +233,32 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
           </div>
         </div>
 
-        {/* Inline Display Name */}
-        {onChangeName && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl border-2 border-[#14161C] bg-[#072821] px-2.5 py-2">
-            <UserRound className="h-4 w-4 shrink-0 text-[#FFD859]" />
-            <label htmlFor="lobby-name-input" className="sr-only">
-              Your Display Name
-            </label>
-            <input
-              id="lobby-name-input"
-              type="text"
-              maxLength={16}
-              value={myName}
-              onChange={(e) => onChangeName(e.target.value)}
-              placeholder="Your name"
-              className="min-w-0 flex-1 bg-transparent text-base sm:text-sm font-bold text-[#FFF9EE] placeholder:text-[#FFF9EE]/40 focus:outline-none"
+        {/* Official Free4Talk Profile Strip (read-only — zero manual username input) */}
+        {inFree4Talk && myF4tUserId && (
+          <div className="mt-3 flex items-center gap-2.5 rounded-xl border-2 border-[#14161C] bg-[#072821] px-2.5 py-2">
+            <F4TAvatar
+              f4tUserId={myF4tUserId}
+              inFree4Talk={inFree4Talk}
+              fallbackText="P"
+              bgColor="#1E6FD9"
+              className="h-8 w-8 text-xs text-white"
+              title="Your profile avatar"
             />
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#FFF9EE]/55">
+                Signed in via Free4Talk
+              </div>
+              <F4TName
+                f4tUserId={myF4tUserId}
+                inFree4Talk={inFree4Talk}
+                fallbackName={myPlayer?.name ?? 'You'}
+                className="h-[18px] w-full max-w-[200px]"
+                color="#FFF9EE"
+                fontSize="13px"
+                fontWeight="700"
+                lineHeight="18px"
+              />
+            </div>
             {isHost && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#F4BE2A] px-1.5 py-0.5 text-[10px] font-bold text-[#14161C]">
                 <Crown className="h-3 w-3 fill-[#14161C]" />
@@ -301,26 +310,25 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <span
-                        className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#14161C] font-display text-sm font-bold text-white"
-                        style={{ backgroundColor: role.hex }}
-                      >
-                        {occupant.f4tUserId && inFree4Talk ? (
-                          <iframe
-                            src={f4tSdk.getAvatarIframeUrl(occupant.f4tUserId)}
-                            title={occupant.name}
-                            className="h-full w-full border-0 pointer-events-none"
-                            sandbox="allow-scripts allow-same-origin"
-                          />
-                        ) : (
-                          occupant.name.charAt(0).toUpperCase()
-                        )}
-                      </span>
+                      <F4TAvatar
+                        f4tUserId={occupant.f4tUserId}
+                        inFree4Talk={inFree4Talk}
+                        fallbackText={occupant.name.charAt(0).toUpperCase()}
+                        bgColor={role.hex}
+                        className="h-9 w-9 text-sm text-white"
+                      />
                       <div className="min-w-0 flex-1 leading-tight">
                         <div className="flex items-center gap-1">
-                          <span className="truncate text-xs font-bold text-[#FFF9EE]">
-                            {occupant.name}
-                          </span>
+                          <F4TName
+                            f4tUserId={occupant.f4tUserId}
+                            inFree4Talk={inFree4Talk}
+                            fallbackName={occupant.name}
+                            className="h-[17px] w-full max-w-[106px] text-xs font-bold text-[#FFF9EE]"
+                            color="#FFF9EE"
+                            fontSize="12px"
+                            fontWeight="700"
+                            lineHeight="17px"
+                          />
                           {isSeatOwner && (
                             <Crown className="h-3.5 w-3.5 shrink-0 fill-[#FFD859] text-[#FFD859]" />
                           )}
@@ -375,9 +383,19 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
               {spectators.map((s) => (
                 <span
                   key={s.id}
-                  className="rounded-md bg-[#125344] px-2 py-0.5 text-[11px] font-semibold text-[#FFF9EE]"
+                  className="inline-flex items-center gap-1 rounded-md bg-[#125344] px-2 py-0.5 text-[11px] font-semibold text-[#FFF9EE]"
                 >
-                  {s.name}{s.id === myPlayerId ? ' (You)' : ''}
+                  <F4TName
+                    f4tUserId={s.f4tUserId}
+                    inFree4Talk={inFree4Talk}
+                    fallbackName={s.name}
+                    className="h-[16px] w-[72px] text-[11px] font-semibold text-[#FFF9EE]"
+                    color="#FFF9EE"
+                    fontSize="11px"
+                    fontWeight="600"
+                    lineHeight="16px"
+                  />
+                  {s.id === myPlayerId ? <span>(You)</span> : null}
                 </span>
               ))}
             </div>
@@ -474,8 +492,20 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                 : 'Need 2+ Seats (or Bots On)'}
             </button>
           ) : (
-            <div className="rounded-xl border-2 border-[#14161C] bg-[#125344] px-4 py-3 text-center font-display text-sm font-bold text-[#FFD859]">
-              Waiting for {ownerName} (Owner) to start the game…
+            <div className="flex flex-wrap items-center justify-center gap-1 rounded-xl border-2 border-[#14161C] bg-[#125344] px-4 py-3 text-center font-display text-sm font-bold text-[#FFD859]">
+              <span>Waiting for</span>
+              <F4TName
+                f4tUserId={ownerF4tUserId}
+                inFree4Talk={inFree4Talk}
+                fallbackName={ownerName}
+                className="h-[20px] max-w-[110px] w-auto text-sm font-bold text-[#FFD859]"
+                color="#FFD859"
+                fontSize="14px"
+                fontWeight="700"
+                lineHeight="20px"
+                fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
+              />
+              <span>(Owner) to start…</span>
             </div>
           )}
         </div>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { BadgeDef, ProgressData, RoundSummary } from '../game/types';
 import { BADGE_DEFS, getRankTitle, getTotalStars, RANK_TITLES } from '../game/progress';
 import { UnoCardSvg } from './UnoCardSvg';
+import { F4TName } from './F4TProfile';
 import {
   BookOpen,
   Check,
@@ -93,8 +94,17 @@ export const GameOverModal: React.FC<{
   onTitle: () => void;
   isRoomMatch?: boolean;
   isOwner?: boolean;
+  inFree4Talk?: boolean;
   onBackToLobby?: () => void;
-}> = ({ summary, onPlayAgain, onTitle, isRoomMatch = false, isOwner = true, onBackToLobby }) => {
+}> = ({
+  summary,
+  onPlayAgain,
+  onTitle,
+  isRoomMatch = false,
+  isOwner = true,
+  inFree4Talk = false,
+  onBackToLobby,
+}) => {
   const won = summary.winnerIsHuman;
   return (
     <div
@@ -117,8 +127,26 @@ export const GameOverModal: React.FC<{
               />
             ))}
           </div>
-          <h2 className="font-display text-3xl font-bold leading-tight">
-            {won ? 'You Won!' : `${summary.winnerName} Wins`}
+          <h2 className="flex flex-wrap items-center justify-center gap-1.5 font-display text-3xl font-bold leading-tight">
+            {won ? (
+              'You Won!'
+            ) : (
+              <>
+                <F4TName
+                  f4tUserId={summary.winnerF4tUserId}
+                  inFree4Talk={inFree4Talk}
+                  fallbackName={summary.winnerName}
+                  className="h-[34px] max-w-[180px] text-3xl font-bold text-[#14161C]"
+                  color="#14161C"
+                  fontSize="26px"
+                  fontWeight="700"
+                  lineHeight="34px"
+                  textAlign="center"
+                  fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
+                />
+                <span>Wins</span>
+              </>
+            )}
           </h2>
           <p className="mt-0.5 text-xs font-bold text-[#66523D]">
             {summary.rankTitle}
@@ -170,9 +198,18 @@ export const GameOverModal: React.FC<{
         {/* Cards left table */}
         <div className="mt-3 divide-y divide-[#14161C]/15 rounded-xl border-2 border-[#14161C] bg-white px-3 py-1">
           {summary.cardsLeftByPlayer.map((row) => (
-            <div key={row.id} className="flex items-center justify-between py-1.5 text-xs font-bold">
-              <span className="truncate">{row.name}</span>
-              <span className="tabular-nums text-[#5C4B38]">
+            <div key={row.id} className="flex items-center justify-between gap-2 py-1.5 text-xs font-bold">
+              <F4TName
+                f4tUserId={row.f4tUserId}
+                inFree4Talk={inFree4Talk}
+                fallbackName={row.name}
+                className="h-[18px] w-[130px] text-xs font-bold text-[#14161C]"
+                color="#14161C"
+                fontSize="12px"
+                fontWeight="700"
+                lineHeight="18px"
+              />
+              <span className="shrink-0 tabular-nums text-[#5C4B38]">
                 {row.count === 0 ? 'OUT (0)' : `${row.count} cards (${row.value} pts)`}
               </span>
             </div>

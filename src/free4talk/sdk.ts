@@ -49,12 +49,6 @@ export type RoomPayload =
       seatIndex: number | null;
     }
   | {
-      type: 'REQ_UPDATE_NAME';
-      actionId: string;
-      playerId: string;
-      name: string;
-    }
-  | {
       type: 'LOBBY_SYNC';
       actionId: string;
       players: F4TLobbyPlayer[];
@@ -255,7 +249,42 @@ class Free4TalkSDK {
   }
 
   public getAvatarIframeUrl(userId: string): string {
-    return `${F4T_PARENT_ORIGIN}/app/avatar/${encodeURIComponent(userId)}`;
+    const params = new URLSearchParams({
+      id: userId,
+      type: 'avatar',
+      width: '100%',
+      height: '100%',
+    });
+    return `${F4T_PARENT_ORIGIN}/external-app-client.html?${params.toString()}`;
+  }
+
+  public getNameIframeUrl(
+    userId: string,
+    style: {
+      color?: string;
+      fontSize?: string;
+      fontWeight?: string;
+      lineHeight?: string;
+      textAlign?: string;
+      fontFamily?: string;
+    } = {}
+  ): string {
+    const params = new URLSearchParams({
+      id: userId,
+      type: 'name',
+      width: '100%',
+      height: '100%',
+      whiteSpace: 'nowrap',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      fontFamily: style.fontFamily ?? 'Plus Jakarta Sans, sans-serif',
+      fontSize: style.fontSize ?? '12px',
+      fontWeight: style.fontWeight ?? '700',
+      lineHeight: style.lineHeight ?? '18px',
+      color: style.color ?? '#FFF9EE',
+    });
+    if (style.textAlign) params.set('textAlign', style.textAlign);
+    return `${F4T_PARENT_ORIGIN}/external-app-client.html?${params.toString()}`;
   }
 
   public getDisplayName(user: F4TUser, fallbackIndex = 1): string {

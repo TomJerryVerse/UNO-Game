@@ -125,6 +125,7 @@ export function applyMatchOutcome(
   const cardsLeftByPlayer = state.players.map((p) => ({
     id: p.id,
     name: p.name,
+    f4tUserId: p.f4tUserId,
     count: p.hand.length,
     value: calculateHandPoints(p.hand),
   }));
@@ -142,6 +143,7 @@ export function applyMatchOutcome(
       summary: {
         winnerId: winner.id,
         winnerName: winner.name,
+        winnerF4tUserId: winner.f4tUserId,
         winnerIsHuman,
         pointsEarned: rawPoints,
         basePoints,
@@ -208,6 +210,7 @@ export function applyMatchOutcome(
     summary: {
       winnerId: winner.id,
       winnerName: winner.name,
+      winnerF4tUserId: winner.f4tUserId,
       winnerIsHuman,
       pointsEarned: rawPoints,
       basePoints,

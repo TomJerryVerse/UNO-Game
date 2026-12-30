@@ -11,7 +11,6 @@ import {
   Play,
   Plus,
   Star,
-  UserRound,
   Users,
   Volume2,
   VolumeX,
@@ -26,14 +25,12 @@ export interface LiveLobbyPreview {
 
 interface TitleScreenProps {
   progress: ProgressData;
-  playerName: string;
   lobbyError: string | null;
   busy: boolean;
   liveLobby: LiveLobbyPreview | null;
   playerCount: PlayerCount;
   gameMode: GameMode;
   f4tState: F4TState;
-  onChangeName: (name: string) => void;
   onCreateRoom: () => void;
   onJoinRoom: () => void;
   onSelectPlayers: (count: PlayerCount) => void;
@@ -53,14 +50,12 @@ const DEMO_CARDS = [
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   progress,
-  playerName,
   lobbyError,
   busy,
   liveLobby,
   playerCount,
   gameMode,
   f4tState,
-  onChangeName,
   onCreateRoom,
   onJoinRoom,
   onSelectPlayers,
@@ -163,39 +158,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
         {/* Setup Card */}
         <div className="mt-1 w-full rounded-2xl border-[3px] border-[#14161C] bg-[#0B3A2F]/95 p-4 shadow-[0_8px_0_rgba(0,0,0,0.45)]">
-          {/* Player Name Input */}
-          <div>
-            <label
-              htmlFor="player-name-input"
-              className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FFD859]"
-            >
-              <UserRound className="h-3.5 w-3.5" />
-              Your Name
-            </label>
-            <input
-              id="player-name-input"
-              type="text"
-              maxLength={16}
-              value={playerName}
-              onChange={(e) => onChangeName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  if (gameMode === 'room') {
-                    if (lobbyIsWaiting) onJoinRoom();
-                    else if (!lobbyIsPlaying) onCreateRoom();
-                  } else {
-                    onStart();
-                  }
-                }
-              }}
-              placeholder="Enter your name"
-              autoComplete="nickname"
-              className="w-full rounded-xl border-2 border-[#14161C] bg-[#FFF9EE] px-3.5 py-2.5 text-base sm:text-sm font-bold text-[#14161C] placeholder:text-[#8E7F6B] focus:outline-none focus:ring-3 focus:ring-[#F4BE2A]"
-            />
-          </div>
-
           {/* Mode Toggle: Friends Room / Solo vs Bots */}
-          <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-[#072821] p-1 border-2 border-[#14161C]">
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#072821] p-1 border-2 border-[#14161C]">
             <button
               type="button"
               onClick={() => onSelectMode('room')}
