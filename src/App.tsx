@@ -2227,7 +2227,7 @@ function UnoGameShell() {
             </div>
           </div>
 
-          <div className="ls-tight-gap relative mt-4 flex items-center justify-center font-display text-xs sm:text-sm font-bold text-[#FFF9EE]">
+          <div className="ls-tight-gap relative mt-4 flex items-center justify-center font-f4t text-[13px] leading-[18px] font-bold text-[#FFF9EE]">
             {isMyTurn ? (
               <span className="text-[#FFD859]">
                 {gameState.drawnCardId
@@ -2237,20 +2237,22 @@ function UnoGameShell() {
                   : 'Your Turn'}
               </span>
             ) : (
-              <span className="inline-flex items-center justify-center gap-0 text-[#FFF9EE]/90">
+              <span className="inline-flex h-[18px] items-center justify-center gap-0 text-[#FFF9EE]">
                 <F4TName
                   f4tUserId={currentTurnPlayer?.f4tUserId}
                   inFree4Talk={f4tState.inFree4Talk}
                   fallbackName={currentTurnPlayer?.name ?? 'Player'}
-                  className="h-[18px] w-[86px] text-xs sm:text-sm font-bold text-[#FFF9EE]"
+                  className="h-[18px] w-[86px] text-[13px] font-bold text-[#FFF9EE]"
                   color="#FFF9EE"
                   fontSize="13px"
                   fontWeight="700"
                   lineHeight="18px"
                   textAlign="right"
-                  fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
+                  fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
                 />
-                <span className="whitespace-nowrap">&apos;s turn</span>
+                <span className="inline-flex h-[18px] items-center leading-[18px] whitespace-nowrap">
+                  &apos;s turn
+                </span>
               </span>
             )}
           </div>
@@ -2264,41 +2266,51 @@ function UnoGameShell() {
       {/* Bottom Player Dock (or clean Spectator bar when watching a room match) */}
       {isSpectator ? (
         <div className="relative z-20 flex flex-col items-center gap-1.5 pb-3 pt-2">
-          <div className="flex items-center gap-1 rounded-xl border-2 border-[#FFD859]/80 bg-[#072821]/95 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#FFF9EE] shadow-[0_4px_0_rgba(0,0,0,0.4)]">
+          <div className="font-f4t flex items-center gap-1 rounded-xl border-2 border-[#FFD859]/80 bg-[#072821]/95 px-4 py-2.5 text-[13px] leading-[18px] font-bold text-[#FFF9EE] shadow-[0_4px_0_rgba(0,0,0,0.4)]">
             <Eye className="h-4 w-4 shrink-0 text-[#FFD859]" />
-            <span>Spectating ·</span>
-            <span className="inline-flex items-center gap-0">
+            <span className="inline-flex h-[18px] items-center leading-[18px] whitespace-nowrap">
+              Spectating ·
+            </span>
+            <span className="inline-flex h-[18px] items-center gap-0 text-[#FFD859]">
               <F4TName
                 f4tUserId={currentTurnPlayer?.f4tUserId}
                 inFree4Talk={f4tState.inFree4Talk}
                 fallbackName={currentTurnPlayer?.name ?? 'Player'}
-                className="h-[18px] w-[84px] text-xs sm:text-sm font-bold text-[#FFD859]"
+                className="h-[18px] w-[84px] text-[13px] font-bold text-[#FFD859]"
                 color="#FFD859"
                 fontSize="13px"
                 fontWeight="700"
                 lineHeight="18px"
                 textAlign="right"
+                fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
               />
-              <span className="whitespace-nowrap">&apos;s turn</span>
+              <span className="inline-flex h-[18px] items-center leading-[18px] whitespace-nowrap">
+                &apos;s turn
+              </span>
             </span>
           </div>
         </div>
       ) : (
         <div className="relative z-20 flex flex-col items-center gap-1.5 pb-1">
           <div className="flex w-full max-w-[780px] items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-[#FFF9EE]/90">
-              <span className="tabular-nums whitespace-nowrap">{myHand.length} cards</span>
-              <span aria-hidden="true" className="opacity-40">·</span>
+            <div className="font-f4t flex items-center gap-1.5 text-[12px] leading-[18px] font-bold text-[#FFF9EE]">
+              <span className="inline-flex h-[18px] items-center leading-[18px] tabular-nums whitespace-nowrap">
+                {myHand.length} cards
+              </span>
+              <span aria-hidden="true" className="inline-flex h-[18px] items-center leading-[18px] opacity-40">
+                ·
+              </span>
               <F4TName
                 f4tUserId={myPlayer?.f4tUserId}
                 inFree4Talk={f4tState.inFree4Talk}
                 fallbackName={myPlayer?.name ?? 'You'}
-                className="h-[18px] w-[96px] text-xs font-bold text-[#FFF9EE]"
+                className="h-[18px] w-[96px] text-[12px] font-bold text-[#FFF9EE]"
                 color="#FFF9EE"
                 fontSize="12px"
                 fontWeight="700"
                 lineHeight="18px"
                 textAlign="left"
+                fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
               />
               {myPlayer?.unoCalled && myHand.length <= 2 && (
                 <span className="rounded bg-[#E13B33] px-1.5 py-0.5 font-display text-[10px] text-white whitespace-nowrap">

@@ -212,20 +212,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                           }`}
                         />
                         {f4tState.inFree4Talk && liveLobby.hostF4tUserId ? (
-                          <span className="inline-flex min-w-0 items-center gap-1 text-xs font-bold text-[#FFF9EE]">
-                            <span className="shrink-0 whitespace-nowrap">
+                          <span className="font-f4t inline-flex h-[18px] min-w-0 items-center gap-1 text-[12px] leading-[18px] font-bold text-[#FFF9EE]">
+                            <span className="inline-flex h-[18px] shrink-0 items-center leading-[18px] whitespace-nowrap">
                               {lobbyIsWaiting ? 'Lobby by' : 'Playing ·'}
                             </span>
                             <F4TName
                               f4tUserId={liveLobby.hostF4tUserId}
                               inFree4Talk
                               fallbackName={liveLobby.hostName}
-                              className="h-[18px] w-[110px] text-xs font-bold text-[#FFF9EE]"
+                              className="h-[18px] w-[110px] text-[12px] font-bold text-[#FFF9EE]"
                               color="#FFF9EE"
                               fontSize="12px"
                               fontWeight="700"
                               lineHeight="18px"
                               textAlign="left"
+                              fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
                             />
                           </span>
                         ) : (

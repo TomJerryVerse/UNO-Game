@@ -127,7 +127,7 @@ export const GameOverModal: React.FC<{
               />
             ))}
           </div>
-          <h2 className="flex flex-wrap items-center justify-center gap-1.5 font-display text-3xl font-bold leading-tight">
+          <h2 className="flex flex-wrap items-center justify-center gap-1.5 font-f4t text-[26px] font-bold leading-[34px] text-[#14161C]">
             {won ? (
               'You Won!'
             ) : (
@@ -136,15 +136,15 @@ export const GameOverModal: React.FC<{
                   f4tUserId={summary.winnerF4tUserId}
                   inFree4Talk={inFree4Talk}
                   fallbackName={summary.winnerName}
-                  className="h-[34px] w-[140px] text-3xl font-bold text-[#14161C]"
+                  className="h-[34px] w-[140px] text-[26px] font-bold text-[#14161C]"
                   color="#14161C"
                   fontSize="26px"
                   fontWeight="700"
                   lineHeight="34px"
                   textAlign="center"
-                  fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
+                  fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
                 />
-                <span>Wins</span>
+                <span className="inline-flex h-[34px] items-center leading-[34px]">Wins</span>
               </>
             )}
           </h2>
@@ -272,7 +272,7 @@ export const TrophiesModal: React.FC<{
       aria-modal="true"
       aria-label="Trophies and Stats"
     >
-      <div className="relative max-h-[88vh] w-full max-w-[420px] overflow-y-auto rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-5 text-[#14161C] shadow-[0_8px_0_#14161C]">
+      <div className="relative my-auto max-h-[88dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-4 sm:p-5 text-[#14161C] shadow-[0_8px_0_#14161C]">
         <button
           type="button"
           onClick={onClose}
@@ -386,7 +386,7 @@ export const PublishGuideModal: React.FC<{ onClose: () => void }> = ({ onClose }
       aria-modal="true"
       aria-label="Free4Talk Publish Guide"
     >
-      <div className="relative max-h-[88vh] w-full max-w-[460px] overflow-y-auto rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-5 text-[#14161C] shadow-[0_8px_0_#14161C]">
+      <div className="relative my-auto max-h-[88dvh] w-full max-w-[460px] overflow-y-auto rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-4 sm:p-5 text-[#14161C] shadow-[0_8px_0_#14161C]">
         <button
           type="button"
           onClick={onClose}

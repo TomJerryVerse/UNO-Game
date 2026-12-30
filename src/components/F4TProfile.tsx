@@ -58,10 +58,14 @@ export const F4TName: React.FC<F4TNameProps> = ({
   fontWeight = '700',
   lineHeight = '18px',
   textAlign,
-  fontFamily,
+  fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif",
 }) => {
   if (!f4tUserId || !inFree4Talk) {
-    return <span className={`truncate ${className}`}>{fallbackName}</span>;
+    return (
+      <span className={`font-f4t inline-flex items-center truncate leading-none ${className}`}>
+        {fallbackName}
+      </span>
+    );
   }
 
   return (

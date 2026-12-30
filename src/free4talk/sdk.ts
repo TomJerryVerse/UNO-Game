@@ -278,7 +278,9 @@ class Free4TalkSDK {
       whiteSpace: 'nowrap',
       overflow: 'hidden',
       textOverflow: 'ellipsis',
-      fontFamily: style.fontFamily ?? 'Plus Jakarta Sans, sans-serif',
+      fontFamily:
+        style.fontFamily ??
+        "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif",
       fontSize: style.fontSize ?? '12px',
       fontWeight: style.fontWeight ?? '700',
       lineHeight: style.lineHeight ?? '18px',

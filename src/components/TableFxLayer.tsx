@@ -92,30 +92,38 @@ export const TableFxLayer: React.FC<TableFxLayerProps> = ({
       {eventBanner && (
         <div
           key={eventBanner.id}
-          className={`pop-banner fixed left-1/2 top-[16%] sm:top-[20%] z-40 max-w-[92vw] py-1.5 sm:py-2 rounded-xl border-[3px] border-[#14161C] shadow-[0_4px_0_#14161C] font-display font-bold text-base sm:text-lg tracking-wide whitespace-nowrap ${
+          className={`pop-banner fixed left-1/2 top-[15%] sm:top-[19%] z-40 max-w-[94vw] overflow-hidden py-1.5 sm:py-2 rounded-xl border-[3px] border-[#14161C] shadow-[0_4px_0_#14161C] font-f4t font-bold text-[15px] leading-[22px] tracking-normal whitespace-nowrap ${
             hasF4tSubject && nameAlign === 'right'
-              ? 'pl-2 pr-4 sm:pl-2.5 sm:pr-5'
+              ? 'pl-2 pr-3 sm:pl-2.5 sm:pr-4'
               : hasF4tSubject && nameAlign === 'left'
-              ? 'pl-4 pr-2 sm:pl-5 sm:pr-2.5'
-              : 'px-4 sm:px-5'
+              ? 'pl-3 pr-2 sm:pl-4 sm:pr-2.5'
+              : 'px-3.5 sm:px-4'
           } ${bannerToneClass}`}
         >
           {hasF4tSubject ? (
-            <span className="inline-flex items-center justify-center gap-1.5 align-middle">
-              {eventBanner.prefixText && <span>{eventBanner.prefixText}</span>}
+            <span className="inline-flex h-[22px] items-center justify-center gap-1.5">
+              {eventBanner.prefixText && (
+                <span className="inline-flex h-[22px] items-center leading-[22px]">
+                  {eventBanner.prefixText}
+                </span>
+              )}
               <F4TName
                 f4tUserId={eventBanner.subjectF4tUserId}
                 inFree4Talk={inFree4Talk}
                 fallbackName={eventBanner.subjectName ?? 'Player'}
-                className="h-[24px] w-[88px] sm:w-[104px]"
+                className="h-[22px] w-[82px] sm:w-[96px]"
                 color={bannerTextColor}
-                fontSize="17px"
+                fontSize="15px"
                 fontWeight="700"
-                lineHeight="24px"
+                lineHeight="22px"
                 textAlign={nameAlign}
-                fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
+                fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
               />
-              {eventBanner.suffixText && <span>{eventBanner.suffixText}</span>}
+              {eventBanner.suffixText && (
+                <span className="inline-flex h-[22px] items-center leading-[22px]">
+                  {eventBanner.suffixText}
+                </span>
+              )}
             </span>
           ) : (
             <span className="block truncate">{eventBanner.text}</span>

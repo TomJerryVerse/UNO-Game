@@ -180,15 +180,19 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
               <h1 className="truncate font-display text-lg sm:text-xl font-bold leading-tight text-[#FFF9EE]">
                 {inFree4Talk ? 'Shared Room Lobby' : 'Live Lobby'}
               </h1>
-              <p className="flex items-center gap-1 truncate text-[11px] font-semibold text-[#FFF9EE]/80">
-                <span className="shrink-0 whitespace-nowrap">
+              <p className="font-f4t flex items-center gap-1 truncate text-[11px] leading-[16px] font-semibold text-[#FFF9EE]/85">
+                <span className="inline-flex h-[16px] shrink-0 items-center leading-[16px] whitespace-nowrap">
                   {seatedPlayers.length}/{maxPlayers} seated ·
                 </span>
                 {isHost ? (
-                  <span className="text-[#FFD859]">You are the Owner</span>
+                  <span className="inline-flex h-[16px] items-center leading-[16px] text-[#FFD859]">
+                    You are the Owner
+                  </span>
                 ) : inFree4Talk && ownerF4tUserId ? (
-                  <span className="inline-flex min-w-0 items-center gap-1 text-[#FFD859]">
-                    <span className="shrink-0">Owner:</span>
+                  <span className="inline-flex h-[16px] min-w-0 items-center gap-1 text-[#FFD859]">
+                    <span className="inline-flex h-[16px] shrink-0 items-center leading-[16px]">
+                      Owner:
+                    </span>
                     <F4TName
                       f4tUserId={ownerF4tUserId}
                       inFree4Talk
@@ -199,6 +203,7 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                       fontWeight="600"
                       lineHeight="16px"
                       textAlign="left"
+                      fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
                     />
                   </span>
                 ) : (
@@ -308,24 +313,27 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                 return (
                   <div
                     key={role.index}
-                    className={`flex flex-col gap-2 rounded-xl border-2 p-2.5 transition-colors ${
+                    className={`min-w-0 flex flex-col gap-2 rounded-xl border-2 p-2 sm:p-2.5 transition-colors ${
                       isMe
                         ? 'border-[#FFD859] bg-[#175B4B]'
                         : 'border-[#14161C] bg-[#072821]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-[#FFF9EE]/85">
-                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#FFF9EE]">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="inline-flex min-w-0 items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-[#FFF9EE]/85">
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#FFF9EE]">
                           <ColorShapeMark color={role.colorKey} size={11} />
                         </span>
-                        {role.label} · S{role.index + 1}
+                        <span className="truncate">
+                          {role.label}
+                          <span className="hidden min-[400px]:inline"> · S{role.index + 1}</span>
+                        </span>
                       </span>
                       {isMe ? (
                         <button
                           type="button"
                           onClick={() => onSelectSeat(null)}
-                          className="rounded-md bg-[#0B342A] px-2 py-1 text-[10px] font-bold text-[#FFD859] hover:bg-[#14161C] cursor-pointer whitespace-nowrap"
+                          className="shrink-0 rounded-md bg-[#0B342A] px-1.5 py-0.5 sm:px-2 sm:py-1 text-[9px] sm:text-[10px] font-bold text-[#FFD859] hover:bg-[#14161C] cursor-pointer whitespace-nowrap"
                         >
                           Stand Up
                         </button>
@@ -335,9 +343,9 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                           onClick={() => onKickPlayer(occupant.id)}
                           aria-label={`Kick ${occupant.name}`}
                           title="Kick player"
-                          className="inline-flex items-center gap-1 rounded-md bg-[#5C1A16] px-2 py-1 text-[10px] font-bold text-[#FFDAD7] hover:bg-[#E13B33] hover:text-white cursor-pointer whitespace-nowrap"
+                          className="shrink-0 inline-flex items-center gap-0.5 sm:gap-1 rounded-md bg-[#5C1A16] px-1.5 py-0.5 sm:px-2 sm:py-1 text-[9px] sm:text-[10px] font-bold text-[#FFDAD7] hover:bg-[#E13B33] hover:text-white cursor-pointer whitespace-nowrap"
                         >
-                          <UserX className="h-3 w-3" />
+                          <UserX className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
                           <span>Kick</span>
                         </button>
                       ) : null}
@@ -537,21 +545,23 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                 : 'Need 2+ Seats (or Bots On)'}
             </button>
           ) : (
-            <div className="flex flex-wrap items-center justify-center gap-1 rounded-xl border-2 border-[#14161C] bg-[#125344] px-4 py-3 text-center font-display text-sm font-bold text-[#FFD859]">
-              <span>Waiting for</span>
+            <div className="font-f4t flex flex-wrap items-center justify-center gap-1 rounded-xl border-2 border-[#14161C] bg-[#125344] px-4 py-3 text-center text-[14px] leading-[20px] font-bold text-[#FFD859]">
+              <span className="inline-flex h-[20px] items-center leading-[20px]">Waiting for</span>
               <F4TName
                 f4tUserId={ownerF4tUserId}
                 inFree4Talk={inFree4Talk}
                 fallbackName={ownerName}
-                className="h-[20px] w-[90px] text-sm font-bold text-[#FFD859]"
+                className="h-[20px] w-[90px] text-[14px] font-bold text-[#FFD859]"
                 color="#FFD859"
                 fontSize="14px"
                 fontWeight="700"
                 lineHeight="20px"
                 textAlign="center"
-                fontFamily="Fredoka, Plus Jakarta Sans, sans-serif"
+                fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
               />
-              <span>(Owner) to start…</span>
+              <span className="inline-flex h-[20px] items-center leading-[20px]">
+                (Owner) to start…
+              </span>
             </div>
           )}
         </div>
