@@ -64,11 +64,28 @@ export interface LastPlayInfo {
   timestamp: number;
 }
 
+export interface SeriesPlayerStat {
+  wins: number;
+  losses: number;
+}
+
+export interface RoundSummaryPlayerRow {
+  id: string;
+  name: string;
+  f4tUserId?: string;
+  wins: number;
+  losses: number;
+  finishRank: number | null;
+  finishTimeSec: number | null;
+  cardsLeft: number;
+}
+
 export interface RoundSummary {
   winnerId: string;
   winnerName: string;
   winnerF4tUserId?: string;
   winnerIsHuman: boolean;
+  winnerElapsedSec: number;
   pointsEarned: number;
   basePoints: number;
   feverBonus: boolean;
@@ -78,6 +95,10 @@ export interface RoundSummary {
   unoCatchesThisMatch: number;
   elapsedSeconds: number;
   cardsLeftByPlayer: { id: string; name: string; f4tUserId?: string; count: number; value: number }[];
+  seriesRows: RoundSummaryPlayerRow[];
+  totalSeriesMatches?: number;
+  seriesLeaderNames?: string[];
+  seriesTopWins?: number;
   newlyUnlockedBadges: string[];
   modeKey: ModeKey;
   rankTitle: string;
@@ -104,6 +125,10 @@ export interface GameState {
   pendingPenaltyNote: string | null;
   lastPlay: LastPlayInfo | null;
   winnerId: string | null;
+  finishedOrder?: string[];
+  finishTimesSec?: Record<string, number>;
+  seriesStats?: Record<string, SeriesPlayerStat>;
+  seriesStatsRecorded?: boolean;
   wonWithWild: boolean;
   unoCatchesByHuman: number;
   eventCounter: number;

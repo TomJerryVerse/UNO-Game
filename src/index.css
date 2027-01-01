@@ -93,6 +93,26 @@ input {
   background-position: 0 0, 3px 3px;
 }
 
+/* Calm slate-charcoal dark table mode (soft dark, never pure black) */
+.dark-table {
+  background:
+    radial-gradient(ellipse 72% 62% at 50% 48%, #303A4A 0%, #222936 56%, #181D27 100%);
+  position: relative;
+}
+
+.dark-table::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.7) 0.75px, transparent 0.75px),
+    radial-gradient(rgba(0, 0, 0, 0.65) 0.75px, transparent 0.75px);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+}
+
 .fever-frame {
   box-shadow: inset 0 0 0 5px #f4be2a, inset 0 0 44px rgba(244, 190, 42, 0.42);
   animation: feverPulse 1.1s ease-in-out infinite alternate;
@@ -186,6 +206,21 @@ input {
   animation: unoGlow 0.9s ease-in-out infinite;
 }
 
+@keyframes catchPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 3px 10px rgba(225, 59, 51, 0.35), 0 0 0 0 rgba(255, 216, 89, 0.45);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 4px 14px rgba(225, 59, 51, 0.55), 0 0 0 5px rgba(255, 216, 89, 0);
+  }
+}
+
+.catch-btn-pulse {
+  animation: catchPulse 1.05s ease-in-out infinite;
+}
+
 @keyframes drawPulse {
   0%, 100% {
     box-shadow: 0 6px 0 rgba(0, 0, 0, 0.45), 0 0 0 3px rgba(244, 190, 42, 0.7);
@@ -244,6 +279,29 @@ input {
 
 .discard-pop {
   animation: activeDiscardPop 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes floatEmoji {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.55);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(calc(var(--ex, 0px) * 0.2), -24px) scale(1.18);
+  }
+  75% {
+    opacity: 0.95;
+    transform: translate(calc(var(--ex, 0px) * 0.8), -150px) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--ex, 0px), -230px) scale(0.85);
+  }
+}
+
+.emoji-float {
+  animation: floatEmoji 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Tactile button press depth */
@@ -314,6 +372,45 @@ input {
   filter: brightness(0.76) saturate(0.76) drop-shadow(0 8px 12px rgba(0, 0, 0, 0.48));
 }
 
+/* Phone landscape & compact embedded iframes (short viewport height <= 560px) */
+@media (max-height: 560px) {
+  .sp-hide-fan {
+    display: none !important;
+  }
+  .sp-seat-box {
+    padding-top: 0.3rem !important;
+    padding-bottom: 0.3rem !important;
+    padding-left: 0.5rem !important;
+    padding-right: 0.5rem !important;
+  }
+  .sp-seat-avatar {
+    width: 1.75rem !important;
+    height: 1.75rem !important;
+    font-size: 0.6875rem !important;
+  }
+  .sp-stage-gap {
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.25rem !important;
+    gap: 0.35rem !important;
+  }
+  .sp-pile {
+    width: 60px !important;
+    height: 86px !important;
+  }
+  .sp-ring {
+    width: 152px !important;
+    height: 152px !important;
+  }
+  .sp-spot {
+    width: 120px !important;
+    height: 120px !important;
+  }
+  .sp-dock {
+    padding: 0.3rem 0.6rem !important;
+    gap: 0.35rem 0.5rem !important;
+  }
+}
+
 /* Phone landscape (short viewport height <= 520px): compact table proportions so nothing clips */
 @media (max-height: 520px) {
   .ls-hide-fan {
@@ -347,6 +444,9 @@ input {
     margin-top: 2px !important;
     margin-bottom: 2px !important;
   }
+  .emoji-float {
+    animation-duration: 1.9s;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -354,8 +454,10 @@ input {
   .ring-ccw,
   .card-float,
   .uno-ready-pulse,
+  .catch-btn-pulse,
   .draw-hint,
-  .fever-frame {
+  .fever-frame,
+  .emoji-float {
     animation: none !important;
   }
 }

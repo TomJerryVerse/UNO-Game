@@ -7,6 +7,7 @@ import type {
   GameState,
   ModeKey,
   PlayerState,
+  SeriesPlayerStat,
 } from './types';
 
 export const CARD_COLORS: CardColor[] = ['red', 'yellow', 'green', 'blue'];
@@ -105,7 +106,12 @@ export function canPlayCard(card: Card, topCard: Card, activeColor: CardColor): 
   return false;
 }
 
+export function isPlayerFinished(state: GameState, playerId: string): boolean {
+  return Boolean(state.finishedOrder?.includes(playerId));
+}
+
 export function getPlayableCards(state: GameState, playerId: string): Card[] {
+  if (isPlayerFinished(state, playerId)) return [];
   const player = state.players.find((p) => p.id === playerId);
   if (!player) return [];
   const top = getTopDiscard(state);
@@ -118,6 +124,106 @@ export function getPlayableCards(state: GameState, playerId: string): Card[] {
 
 function nextIndex(current: number, direction: 1 | -1, total: number, steps = 1): number {
   return (((current + direction * steps) % total) + total) % total;
+}
+
+function nextActiveIndex(
+  players: PlayerState[],
+  finishedOrder: string[],
+  current: number,
+  direction: 1 | -1,
+  steps = 1
+): number {
+  const total = players.length;
+  if (total === 0) return 0;
+  const finishedSet = new Set(finishedOrder);
+  const activeCount = players.reduce((acc, p) => acc + (finishedSet.has(p.id) ? 0 : 1), 0);
+  if (activeCount === 0) return current;
+
+  let idx = current;
+  let moved = 0;
+  let guard = 0;
+  while (moved < steps && guard < total * (steps + 2)) {
+    idx = nextIndex(idx, direction, total, 1);
+    if (!finishedSet.has(players[idx].id)) {
+      moved += 1;
+    }
+    guard += 1;
+  }
+  return idx;
+}
+
+function getActivePlayers(players: PlayerState[], finishedOrder: string[]): PlayerState[] {
+  const finishedSet = new Set(finishedOrder);
+  return players.filter((p) => !finishedSet.has(p.id));
+}
+
+function cloneSeriesStats(
+  stats?: Record<string, SeriesPlayerStat>
+): Record<string, SeriesPlayerStat> {
+  const out: Record<string, SeriesPlayerStat> = {};
+  if (!stats) return out;
+  for (const [id, val] of Object.entries(stats)) {
+    out[id] = { wins: val?.wins ?? 0, losses: val?.losses ?? 0 };
+  }
+  return out;
+}
+
+export function formatOrdinalRank(rank: number): string {
+  if (rank === 1) return '1st';
+  if (rank === 2) return '2nd';
+  if (rank === 3) return '3rd';
+  return `${rank}th`;
+}
+
+export function getPlayerFinishRank(
+  playerId: string,
+  finishedOrder: string[],
+  players: PlayerState[],
+  isGameOver: boolean
+): number | null {
+  const idx = finishedOrder.indexOf(playerId);
+  if (idx >= 0) return idx + 1;
+  if (isGameOver && players.some((p) => p.id === playerId)) {
+    // Assign the final remaining active player to last place (e.g. 4th in a 4P match)
+    return Math.min(players.length, finishedOrder.length + 1);
+  }
+  return null;
+}
+
+export function getSeriesSummary(
+  stats: Record<string, SeriesPlayerStat> | undefined,
+  players: PlayerState[]
+): { totalMatches: number; leaders: PlayerState[]; topWins: number } {
+  if (!stats) return { totalMatches: 0, leaders: [], topWins: 0 };
+  let totalMatches = 0;
+  for (const val of Object.values(stats)) {
+    totalMatches += val?.wins ?? 0;
+  }
+  if (totalMatches <= 0) return { totalMatches: 0, leaders: [], topWins: 0 };
+  let topWins = 0;
+  for (const p of players) {
+    const w = stats[p.id]?.wins ?? 0;
+    if (w > topWins) topWins = w;
+  }
+  const leaders = topWins > 0 ? players.filter((p) => (stats[p.id]?.wins ?? 0) === topWins) : [];
+  return { totalMatches, leaders, topWins };
+}
+
+function recordSeriesOutcome(
+  existing: Record<string, SeriesPlayerStat> | undefined,
+  players: PlayerState[],
+  firstWinnerId: string
+): Record<string, SeriesPlayerStat> {
+  const next = cloneSeriesStats(existing);
+  for (const p of players) {
+    const prev = next[p.id] ?? { wins: 0, losses: 0 };
+    if (p.id === firstWinnerId) {
+      next[p.id] = { wins: prev.wins + 1, losses: prev.losses };
+    } else {
+      next[p.id] = { wins: prev.wins, losses: prev.losses + 1 };
+    }
+  }
+  return next;
 }
 
 function refillDrawPile(drawPile: Card[], discardPile: Card[], rng: () => number): {
@@ -159,10 +265,15 @@ function drawFromPiles(
   return { drawn, drawPile: dPile, discardPile: disc };
 }
 
-export function isFeverActive(roundSecondsLeft: number, players: PlayerState[]): boolean {
+export function isFeverActive(
+  roundSecondsLeft: number,
+  players: PlayerState[],
+  finishedOrder: string[] = []
+): boolean {
   if (roundSecondsLeft <= FEVER_THRESHOLD_SECONDS) return true;
-  // Also spark Fever if the table gets tense with any player down to 1 card!
-  return players.some((p) => p.hand.length === 1);
+  // Also spark Fever if the table gets tense with any active player down to 1 card!
+  const finishedSet = new Set(finishedOrder);
+  return players.some((p) => !finishedSet.has(p.id) && p.hand.length === 1);
 }
 
 export function createInitialMatch(
@@ -175,6 +286,7 @@ export function createInitialMatch(
     nowMs?: number;
     matchId?: string;
     phase?: GameState['phase'];
+    seriesStats?: Record<string, SeriesPlayerStat>;
   } = {}
 ): GameState {
   const rng = options.rng ?? Math.random;
@@ -237,6 +349,10 @@ export function createInitialMatch(
     pendingPenaltyNote: null,
     lastPlay: null,
     winnerId: null,
+    finishedOrder: [],
+    finishTimesSec: {},
+    seriesStats: cloneSeriesStats(options.seriesStats),
+    seriesStatsRecorded: false,
     wonWithWild: false,
     unoCatchesByHuman: 0,
     eventCounter: 1,
@@ -274,7 +390,7 @@ export interface PlayResult {
   ok: boolean;
   reason?: string;
   state: GameState;
-  effect?: 'normal' | 'skip' | 'reverse' | 'draw2' | 'wild' | 'wild4' | 'win';
+  effect?: 'normal' | 'skip' | 'reverse' | 'draw2' | 'wild' | 'wild4' | 'finish' | 'win';
   targetPlayerId?: string;
   drewCount?: number;
 }
@@ -284,10 +400,15 @@ export function playCard(
   playerId: string,
   cardId: string,
   chosenColor?: CardColor,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  nowMs: number = Date.now()
 ): PlayResult {
   if (state.phase !== 'playing' && state.phase !== 'title') {
     return { ok: false, reason: 'Game is not active.', state };
+  }
+  const prevFinished = state.finishedOrder ?? [];
+  if (prevFinished.includes(playerId)) {
+    return { ok: false, reason: 'Player has already finished.', state };
   }
   const current = state.players[state.currentPlayerIndex];
   if (!current || current.id !== playerId) {
@@ -343,57 +464,160 @@ export function playCard(
     actor.unoVulnerable = false;
   }
 
-  // Victory check!
+  // Player finished their hand!
   if (actor.hand.length === 0) {
-    const feverNow = isFeverActive(state.roundSecondsLeft, players);
+    const elapsedSec = Math.max(1, Math.round((nowMs - state.startedAtMs) / 1000));
+    const finishedOrder = prevFinished.includes(actor.id)
+      ? [...prevFinished]
+      : [...prevFinished, actor.id];
+    const finishTimesSec = {
+      ...(state.finishTimesSec ?? {}),
+      [actor.id]: state.finishTimesSec?.[actor.id] ?? elapsedSec,
+    };
+    const rank = finishedOrder.indexOf(actor.id) + 1;
+    const feverNow = isFeverActive(state.roundSecondsLeft, players, finishedOrder);
     const opponentPoints = players
-      .filter((p) => p.id !== actor.id)
+      .filter((p) => !finishedOrder.includes(p.id))
       .reduce((sum, p) => sum + p.hand.reduce((s, c) => s + cardPointValue(c), 0), 0);
     const finalPoints = Math.max(25, opponentPoints) * (feverNow ? 2 : 1);
     actor.score += finalPoints;
+    actor.lastAction = formatOrdinalRank(rank);
+
+    const firstWinnerId = finishedOrder[0];
+    const remainingActive = getActivePlayers(players, finishedOrder);
+    const wonWithWild = rank === 1 ? card.color === 'wild' : state.wonWithWild;
+
+    // Match ends only when 1 (or 0) active players remain
+    if (remainingActive.length <= 1) {
+      const nextSeriesStats =
+        state.phase === 'title' || state.seriesStatsRecorded
+          ? cloneSeriesStats(state.seriesStats)
+          : recordSeriesOutcome(state.seriesStats, players, firstWinnerId);
+      const eventCounter = state.eventCounter + 1;
+      const firstWinner = players.find((p) => p.id === firstWinnerId) ?? actor;
+      return {
+        ok: true,
+        effect: 'win',
+        state: {
+          ...state,
+          phase: state.phase === 'title' ? 'title' : 'gameover',
+          players,
+          drawPile,
+          discardPile,
+          activeColor: nextColor,
+          drawnCardId: null,
+          feverActive: feverNow,
+          winnerId: firstWinnerId,
+          finishedOrder,
+          finishTimesSec,
+          seriesStats: nextSeriesStats,
+          seriesStatsRecorded: state.phase === 'title' ? false : true,
+          wonWithWild,
+          lastPlay: {
+            playerId: actor.id,
+            playerName: actor.name,
+            card,
+            chosenColor: card.color === 'wild' ? nextColor : undefined,
+            timestamp: nowMs,
+          },
+          eventCounter,
+          lastEvent: {
+            id: eventCounter,
+            text: `${firstWinner.name} wins 1st!`,
+            tone: 'gold',
+            subjectF4tUserId: firstWinner.f4tUserId,
+            subjectName: firstWinner.name,
+            suffixText: 'wins 1st!',
+          },
+        },
+      };
+    }
+
+    // 2+ players still playing: mark actor as finished, apply action effects to active players, keep playing!
+    const preActiveCount = getActivePlayers(players, prevFinished).length;
+    if (card.value === 'reverse') {
+      if (preActiveCount > 2) direction = direction === 1 ? -1 : 1;
+      nextTurnIndex = nextActiveIndex(players, finishedOrder, state.currentPlayerIndex, direction, 1);
+    } else if (card.value === 'skip') {
+      const skippedIdx = nextActiveIndex(players, finishedOrder, state.currentPlayerIndex, direction, 1);
+      targetPlayerId = players[skippedIdx].id;
+      nextTurnIndex = nextActiveIndex(players, finishedOrder, state.currentPlayerIndex, direction, 2);
+    } else if (card.value === 'draw2') {
+      const targetIdx = nextActiveIndex(players, finishedOrder, state.currentPlayerIndex, direction, 1);
+      targetPlayerId = players[targetIdx].id;
+      const drawRes = drawFromPiles(drawPile, discardPile, 2, rng);
+      drawPile = drawRes.drawPile;
+      discardPile = drawRes.discardPile;
+      players[targetIdx].hand.push(...drawRes.drawn);
+      players[targetIdx].unoCalled = false;
+      players[targetIdx].unoVulnerable = false;
+      drewCount = drawRes.drawn.length;
+      nextTurnIndex = nextActiveIndex(players, finishedOrder, state.currentPlayerIndex, direction, 2);
+    } else if (card.value === 'wild4') {
+      const targetIdx = nextActiveIndex(players, finishedOrder, state.currentPlayerIndex, direction, 1);
+      targetPlayerId = players[targetIdx].id;
+      const drawRes = drawFromPiles(drawPile, discardPile, 4, rng);
+      drawPile = drawRes.drawPile;
+      discardPile = drawRes.discardPile;
+      players[targetIdx].hand.push(...drawRes.drawn);
+      players[targetIdx].unoCalled = false;
+      players[targetIdx].unoVulnerable = false;
+      drewCount = drawRes.drawn.length;
+      nextTurnIndex = nextActiveIndex(players, finishedOrder, state.currentPlayerIndex, direction, 2);
+    } else {
+      nextTurnIndex = nextActiveIndex(players, finishedOrder, state.currentPlayerIndex, direction, 1);
+    }
 
     const eventCounter = state.eventCounter + 1;
+    const rankLabel = formatOrdinalRank(rank);
     return {
       ok: true,
-      effect: 'win',
+      effect: 'finish',
+      targetPlayerId,
+      drewCount,
       state: {
         ...state,
-        phase: state.phase === 'title' ? 'title' : 'gameover',
         players,
+        currentPlayerIndex: nextTurnIndex,
+        direction,
         drawPile,
         discardPile,
         activeColor: nextColor,
         drawnCardId: null,
+        turnNumber: state.turnNumber + 1,
         feverActive: feverNow,
-        winnerId: actor.id,
-        wonWithWild: card.color === 'wild',
+        winnerId: firstWinnerId,
+        finishedOrder,
+        finishTimesSec,
+        wonWithWild,
+        pendingPenaltyNote: null,
         lastPlay: {
           playerId: actor.id,
           playerName: actor.name,
           card,
           chosenColor: card.color === 'wild' ? nextColor : undefined,
-          timestamp: Date.now(),
+          timestamp: nowMs,
         },
         eventCounter,
         lastEvent: {
           id: eventCounter,
-          text: `${actor.name} wins! +${finalPoints}`,
+          text: `${actor.name} finished ${rankLabel}!`,
           tone: 'gold',
           subjectF4tUserId: actor.f4tUserId,
           subjectName: actor.name,
-          suffixText: `wins! +${finalPoints}`,
+          suffixText: `finished ${rankLabel}!`,
         },
       },
     };
   }
 
-  const total = players.length;
+  const activeCount = getActivePlayers(players, prevFinished).length;
 
   if (card.value === 'reverse') {
     effect = 'reverse';
-    if (total === 2) {
+    if (activeCount === 2) {
       // Official 2-player rule: Reverse acts as Skip
-      const skippedIdx = nextIndex(state.currentPlayerIndex, direction, total, 1);
+      const skippedIdx = nextActiveIndex(players, prevFinished, state.currentPlayerIndex, direction, 1);
       targetPlayerId = players[skippedIdx].id;
       nextTurnIndex = state.currentPlayerIndex;
       eventText = `REVERSE! ${players[skippedIdx].name} skipped`;
@@ -405,16 +629,16 @@ export function playCard(
       };
     } else {
       direction = direction === 1 ? -1 : 1;
-      nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 1);
+      nextTurnIndex = nextActiveIndex(players, prevFinished, state.currentPlayerIndex, direction, 1);
       eventText = `REVERSE!`;
       eventMeta = {};
     }
     actor.lastAction = 'Reverse';
   } else if (card.value === 'skip') {
     effect = 'skip';
-    const skippedIdx = nextIndex(state.currentPlayerIndex, direction, total, 1);
+    const skippedIdx = nextActiveIndex(players, prevFinished, state.currentPlayerIndex, direction, 1);
     targetPlayerId = players[skippedIdx].id;
-    nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 2);
+    nextTurnIndex = nextActiveIndex(players, prevFinished, state.currentPlayerIndex, direction, 2);
     eventText = `SKIP! ${players[skippedIdx].name}`;
     eventMeta = {
       prefixText: 'SKIP!',
@@ -424,7 +648,7 @@ export function playCard(
     actor.lastAction = 'Skip';
   } else if (card.value === 'draw2') {
     effect = 'draw2';
-    const targetIdx = nextIndex(state.currentPlayerIndex, direction, total, 1);
+    const targetIdx = nextActiveIndex(players, prevFinished, state.currentPlayerIndex, direction, 1);
     targetPlayerId = players[targetIdx].id;
     const drawRes = drawFromPiles(drawPile, discardPile, 2, rng);
     drawPile = drawRes.drawPile;
@@ -433,7 +657,7 @@ export function playCard(
     players[targetIdx].unoCalled = false;
     players[targetIdx].unoVulnerable = false;
     drewCount = drawRes.drawn.length;
-    nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 2);
+    nextTurnIndex = nextActiveIndex(players, prevFinished, state.currentPlayerIndex, direction, 2);
     eventText = `+2 to ${players[targetIdx].name}!`;
     eventMeta = {
       prefixText: '+2 to',
@@ -444,14 +668,14 @@ export function playCard(
     actor.lastAction = 'Draw +2';
   } else if (card.value === 'wild') {
     effect = 'wild';
-    nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 1);
+    nextTurnIndex = nextActiveIndex(players, prevFinished, state.currentPlayerIndex, direction, 1);
     eventText = `WILD → ${COLOR_LABELS[nextColor]}`;
     eventMeta = {};
     eventTone = nextColor;
     actor.lastAction = `Wild (${COLOR_LABELS[nextColor]})`;
   } else if (card.value === 'wild4') {
     effect = 'wild4';
-    const targetIdx = nextIndex(state.currentPlayerIndex, direction, total, 1);
+    const targetIdx = nextActiveIndex(players, prevFinished, state.currentPlayerIndex, direction, 1);
     targetPlayerId = players[targetIdx].id;
     const drawRes = drawFromPiles(drawPile, discardPile, 4, rng);
     drawPile = drawRes.drawPile;
@@ -460,18 +684,18 @@ export function playCard(
     players[targetIdx].unoCalled = false;
     players[targetIdx].unoVulnerable = false;
     drewCount = drawRes.drawn.length;
-    nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 2);
+    nextTurnIndex = nextActiveIndex(players, prevFinished, state.currentPlayerIndex, direction, 2);
     eventText = `WILD +4 → ${COLOR_LABELS[nextColor]}!`;
     eventMeta = {};
     eventTone = 'wild';
     actor.lastAction = `Wild +4 (${COLOR_LABELS[nextColor]})`;
   } else {
-    nextTurnIndex = nextIndex(state.currentPlayerIndex, direction, total, 1);
+    nextTurnIndex = nextActiveIndex(players, prevFinished, state.currentPlayerIndex, direction, 1);
     actor.lastAction = `${COLOR_LABELS[nextColor]} ${card.value}`;
   }
 
   const eventCounter = state.eventCounter + 1;
-  const feverActive = isFeverActive(state.roundSecondsLeft, players);
+  const feverActive = isFeverActive(state.roundSecondsLeft, players, prevFinished);
   return {
     ok: true,
     effect,
@@ -494,7 +718,7 @@ export function playCard(
         playerName: actor.name,
         card,
         chosenColor: card.color === 'wild' ? nextColor : undefined,
-        timestamp: Date.now(),
+        timestamp: nowMs,
       },
       eventCounter,
       lastEvent: {
@@ -523,6 +747,10 @@ export function drawCard(
   if (state.phase !== 'playing' && state.phase !== 'title') {
     return { ok: false, reason: 'Game is not active.', state, canPlayDrawn: false };
   }
+  const finishedOrder = state.finishedOrder ?? [];
+  if (finishedOrder.includes(playerId)) {
+    return { ok: false, reason: 'Player has already finished.', state, canPlayDrawn: false };
+  }
   const current = state.players[state.currentPlayerIndex];
   if (!current || current.id !== playerId) {
     return { ok: false, reason: 'Not your turn.', state, canPlayDrawn: false };
@@ -535,7 +763,7 @@ export function drawCard(
   const drawnCard = drawRes.drawn[0];
   if (!drawnCard) {
     // Extremely rare: no cards left anywhere
-    const nextTurnIndex = nextIndex(state.currentPlayerIndex, state.direction, state.players.length, 1);
+    const nextTurnIndex = nextActiveIndex(state.players, finishedOrder, state.currentPlayerIndex, state.direction, 1);
     return {
       ok: true,
       canPlayDrawn: false,
@@ -583,7 +811,7 @@ export function drawCard(
     };
   }
 
-  const nextTurnIndex = nextIndex(state.currentPlayerIndex, state.direction, players.length, 1);
+  const nextTurnIndex = nextActiveIndex(players, finishedOrder, state.currentPlayerIndex, state.direction, 1);
   return {
     ok: true,
     drawnCard,
@@ -610,9 +838,11 @@ export function drawCard(
 }
 
 export function passAfterDraw(state: GameState, playerId: string): GameState {
+  const finishedOrder = state.finishedOrder ?? [];
+  if (finishedOrder.includes(playerId)) return state;
   const current = state.players[state.currentPlayerIndex];
   if (!current || current.id !== playerId || !state.drawnCardId) return state;
-  const nextTurnIndex = nextIndex(state.currentPlayerIndex, state.direction, state.players.length, 1);
+  const nextTurnIndex = nextActiveIndex(state.players, finishedOrder, state.currentPlayerIndex, state.direction, 1);
   const eventCounter = state.eventCounter + 1;
   return {
     ...state,
@@ -632,6 +862,7 @@ export function passAfterDraw(state: GameState, playerId: string): GameState {
 }
 
 export function callUno(state: GameState, playerId: string): { ok: boolean; state: GameState } {
+  if (isPlayerFinished(state, playerId)) return { ok: false, state };
   const idx = state.players.findIndex((p) => p.id === playerId);
   if (idx === -1) return { ok: false, state };
   const target = state.players[idx];
@@ -669,6 +900,9 @@ export function catchUno(
   rng: () => number = Math.random
 ): { ok: boolean; state: GameState } {
   if (catcherId === targetId) return { ok: false, state };
+  if (isPlayerFinished(state, catcherId) || isPlayerFinished(state, targetId)) {
+    return { ok: false, state };
+  }
   const targetIdx = state.players.findIndex((p) => p.id === targetId);
   const catcherIdx = state.players.findIndex((p) => p.id === catcherId);
   if (targetIdx === -1 || catcherIdx === -1) return { ok: false, state };
@@ -762,7 +996,7 @@ export function chooseBotMove(
   }
 
   // Normal & Pro bots evaluate strategically
-  const nextIdx = nextIndex(botIdx, state.direction, state.players.length, 1);
+  const nextIdx = nextActiveIndex(state.players, state.finishedOrder ?? [], botIdx, state.direction, 1);
   const nextDanger = state.players[nextIdx].hand.length <= 2;
   const colorCounts: Record<CardColor, number> = { red: 0, yellow: 0, green: 0, blue: 0 };
   for (const c of bot.hand) {
@@ -809,7 +1043,7 @@ export function chooseBotMove(
 export function tickRoundTimer(state: GameState, deltaSec = 1): GameState {
   if (state.phase !== 'playing') return state;
   const nextSec = Math.max(0, state.roundSecondsLeft - deltaSec);
-  const feverNow = isFeverActive(nextSec, state.players);
+  const feverNow = isFeverActive(nextSec, state.players, state.finishedOrder ?? []);
   const enteredFever = feverNow && !state.feverActive;
 
   if (!enteredFever) {

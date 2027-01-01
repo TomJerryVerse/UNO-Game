@@ -303,10 +303,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     ) : (
                       <button
                         type="button"
-                        disabled
-                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#14161C] bg-[#1F4A40] py-2.5 font-display text-sm font-bold text-[#FFF9EE]/75 cursor-not-allowed"
+                        data-join-room="true"
+                        onClick={onJoinRoom}
+                        disabled={busy || joinCooldownSec > 0}
+                        className="tactile-btn mt-3 flex w-full items-center justify-center gap-2 rounded-xl border-[3px] border-[#14161C] bg-[#1E6FD9] py-2.5 font-display text-sm sm:text-base font-bold text-white shadow-[0_4px_0_#14161C] cursor-pointer hover:brightness-110 disabled:opacity-60 disabled:cursor-not-allowed"
                       >
-                        Match in progress — wait to join
+                        <Users className="h-4 w-4" />
+                        {busy
+                          ? 'Joining…'
+                          : joinCooldownSec > 0
+                          ? `Wait ${joinCooldownSec}s to join`
+                          : 'Rejoin / Watch'}
                       </button>
                     )}
                   </div>
@@ -320,7 +327,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       className="tactile-btn flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#14161C] bg-[#F4BE2A] py-2.5 font-display text-sm sm:text-base font-bold text-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#FFD24A] disabled:opacity-60 disabled:cursor-wait"
                     >
                       <Plus className="h-4 w-4 stroke-[3]" />
-                      {busy ? 'Creating Room…' : 'Create New Room'}
+                      {busy ? 'Creating Match…' : 'Create New Match'}
                     </button>
                   )}
                 </>
@@ -334,7 +341,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     className="tactile-btn flex w-full items-center justify-center gap-2 rounded-2xl border-[3px] border-[#14161C] bg-[#F4BE2A] py-3.5 font-display text-lg sm:text-xl font-bold text-[#14161C] shadow-[0_5px_0_#14161C] cursor-pointer hover:bg-[#FFD24A] disabled:opacity-60 disabled:cursor-wait"
                   >
                     <Plus className="h-5 w-5 stroke-[3]" />
-                    {busy ? 'Creating Room…' : 'Create Room'}
+                    {busy ? 'Creating Match…' : 'Create Match'}
                   </button>
 
                   <p className="text-center text-[11px] font-semibold text-[#FFF9EE]/75">

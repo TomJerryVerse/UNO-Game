@@ -69,14 +69,15 @@ export type RoomPayload =
       maxPlayers?: number;
     }
   | { type: 'RETURN_TO_LOBBY'; actionId: string; ownerId: string }
-  | { type: 'START_MATCH'; actionId: string; state: GameState }
-  | { type: 'STATE_SYNC'; actionId: string; state: GameState }
+  | { type: 'START_MATCH'; actionId: string; state: GameState; ownerId?: string }
+  | { type: 'STATE_SYNC'; actionId: string; state: GameState; ownerId?: string }
   | { type: 'REQ_PLAY_CARD'; actionId: string; playerId: string; cardId: string; chosenColor?: CardColor }
   | { type: 'REQ_DRAW_CARD'; actionId: string; playerId: string }
   | { type: 'REQ_PASS_TURN'; actionId: string; playerId: string }
   | { type: 'REQ_CALL_UNO'; actionId: string; playerId: string }
   | { type: 'REQ_CATCH_UNO'; actionId: string; catcherId: string; targetId: string }
-  | { type: 'REQ_REMATCH'; actionId: string; playerId: string };
+  | { type: 'REQ_REMATCH'; actionId: string; playerId: string }
+  | { type: 'SPECTATOR_REACT'; actionId: string; emoji: string; senderName: string; senderId: string };
 
 export interface F4TState {
   inFree4Talk: boolean;

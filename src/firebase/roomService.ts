@@ -393,10 +393,13 @@ export async function joinSharedRoomByName(
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);
     }
-  } else if (!alreadyJoined && currentPlayers.length >= data.maxPlayers) {
+  } else if (!alreadyJoined && data.status === 'waiting' && currentPlayers.length >= data.maxPlayers) {
     return { ok: false, error: `Room table is full (${currentPlayers.length}/${data.maxPlayers} players).` };
   } else if (!alreadyJoined && data.status === 'playing') {
-    return { ok: false, error: 'A match is in progress. Please wait a moment and join!' };
+    // Allow players who left mid-match or spectators to re-enter the running table cleanly.
+    if (currentPlayers.length >= data.maxPlayers) {
+      return { ok: true, room: data, players: currentPlayers };
+    }
   } else if (!alreadyJoined && data.status === 'finished') {
     // Allow newcomers to reset a finished table into a fresh lobby
     const nextVersion = data.version + 1;

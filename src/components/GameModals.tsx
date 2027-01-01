@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { BadgeDef, ProgressData, RoundSummary } from '../game/types';
 import { BADGE_DEFS, getRankTitle, getTotalStars, RANK_TITLES } from '../game/progress';
+import { formatOrdinalRank } from '../game/rules';
 import { UnoCardSvg } from './UnoCardSvg';
 import { F4TName } from './F4TProfile';
 import {
@@ -13,7 +14,6 @@ import {
   Play,
   RotateCcw,
   Sparkles,
-  Star,
   Trophy,
   X,
   Zap,
@@ -87,11 +87,27 @@ export const PauseModal: React.FC<{
   </div>
 );
 
+function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem === 0 ? `${m}m` : `${m}m ${rem}s`;
+}
+
+function getPodiumBadgeClass(rank: number): string {
+  if (rank === 1) return 'bg-[#F4BE2A] text-[#14161C] border border-[#14161C]/30';
+  if (rank === 2) return 'bg-[#D7DEE8] text-[#1E293B] border border-[#64748B]/30';
+  if (rank === 3) return 'bg-[#E5A970] text-[#3B1F06] border border-[#92400E]/30';
+  return 'bg-[#EFE3CA] text-[#5C4B38] border border-[#14161C]/15';
+}
+
 /* ───────────── ROUND SUMMARY / VICTORY / DEFEAT MODAL ───────────── */
 export const GameOverModal: React.FC<{
   summary: RoundSummary;
   onPlayAgain: () => void;
   onTitle: () => void;
+  onClose?: () => void;
   isRoomMatch?: boolean;
   isOwner?: boolean;
   inFree4Talk?: boolean;
@@ -100,142 +116,170 @@ export const GameOverModal: React.FC<{
   summary,
   onPlayAgain,
   onTitle,
+  onClose,
   isRoomMatch = false,
   isOwner = true,
   inFree4Talk = false,
   onBackToLobby,
 }) => {
   const won = summary.winnerIsHuman;
+  const winTimeText = formatDuration(summary.winnerElapsedSec ?? summary.elapsedSeconds);
+  const rows = summary.seriesRows ?? [];
+  const totalSeriesMatches = summary.totalSeriesMatches ?? 0;
+  const leaderNames = summary.seriesLeaderNames ?? [];
+  const topWins = summary.seriesTopWins ?? 0;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/65 p-3"
       role="dialog"
       aria-modal="true"
       aria-label={won ? 'Victory' : 'Round Complete'}
     >
-      <div className="my-auto max-h-[88dvh] w-full max-w-[380px] overflow-y-auto rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-4 sm:p-5 text-[#14161C] shadow-[0_9px_0_#14161C]">
-        <div className="text-center">
-          <div className="mx-auto mb-2 flex items-center justify-center gap-1.5">
-            {[1, 2, 3].map((s) => (
-              <Star
-                key={s}
-                className={`h-8 w-8 ${
-                  won && s <= summary.starsEarned
-                    ? 'fill-[#F4BE2A] text-[#14161C] drop-shadow-[0_2px_0_#14161C]'
-                    : 'fill-[#DFD4BF] text-[#A89A82]'
-                }`}
-              />
-            ))}
-          </div>
-          <h2 className="flex flex-wrap items-center justify-center gap-1.5 font-f4t text-[26px] font-bold leading-[34px] text-[#14161C]">
+      <div className="relative my-auto max-h-[86dvh] w-full max-w-[330px] overflow-y-auto rounded-2xl border-[3px] border-[#14161C] bg-[#FFF9EE] p-4 text-[#14161C] shadow-[0_7px_0_#14161C]">
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close popup"
+            title="Close & watch table"
+            className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-lg border-2 border-[#14161C] bg-[#EFE3CA] text-[#14161C] cursor-pointer hover:bg-[#E5D4B3]"
+          >
+            <X className="h-4 w-4 stroke-[2.5]" />
+          </button>
+        )}
+
+        <div className="pr-6 text-center pl-6">
+          <div className="flex flex-wrap items-center justify-center gap-1 font-f4t text-[18px] font-bold leading-[24px] text-[#14161C]">
+            <Trophy className="h-4 w-4 shrink-0 fill-[#F4BE2A] text-[#14161C]" />
             {won ? (
-              'You Won!'
+              <span>You Finished 1st!</span>
             ) : (
               <>
                 <F4TName
                   f4tUserId={summary.winnerF4tUserId}
                   inFree4Talk={inFree4Talk}
                   fallbackName={summary.winnerName}
-                  className="h-[34px] w-[140px] text-[26px] font-bold text-[#14161C]"
+                  className={
+                    inFree4Talk && summary.winnerF4tUserId
+                      ? 'h-[24px] w-[108px] text-[18px] font-bold text-[#14161C]'
+                      : 'h-[24px] max-w-[140px] text-[18px] font-bold text-[#14161C]'
+                  }
                   color="#14161C"
-                  fontSize="26px"
+                  fontSize="18px"
                   fontWeight="700"
-                  lineHeight="34px"
+                  lineHeight="24px"
                   textAlign="center"
                   fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
                 />
-                <span className="inline-flex h-[34px] items-center leading-[34px]">Wins</span>
+                <span className="inline-flex h-[24px] items-center leading-[24px]">· 1st</span>
               </>
             )}
-          </h2>
-          <p className="mt-0.5 text-xs font-bold text-[#66523D]">
-            {summary.rankTitle}
-            {summary.isNewBest && won ? ' · New Best!' : ''}
-            {summary.feverBonus ? ' · Fever ×2!' : ''}
-          </p>
-        </div>
-
-        {/* Stat tiles */}
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          <div className="rounded-xl border-2 border-[#14161C] bg-[#EFE3CA] p-2.5 text-center">
-            <div className="font-display text-xl font-bold tabular-nums">{summary.pointsEarned}</div>
-            <div className="text-[10px] font-bold uppercase text-[#66523D]">Points</div>
           </div>
-          <div className="rounded-xl border-2 border-[#14161C] bg-[#EFE3CA] p-2.5 text-center">
-            <div className="font-display text-xl font-bold tabular-nums inline-flex items-center justify-center gap-0.5">
-              <Flame className="h-4 w-4 fill-[#E13B33] text-[#E13B33]" />
-              {summary.streakAfter}
-            </div>
-            <div className="text-[10px] font-bold uppercase text-[#66523D]">Streak</div>
-          </div>
-          <div className="rounded-xl border-2 border-[#14161C] bg-[#EFE3CA] p-2.5 text-center">
-            <div className="font-display text-xl font-bold tabular-nums">{summary.elapsedSeconds}s</div>
-            <div className="text-[10px] font-bold uppercase text-[#66523D]">Time</div>
-          </div>
-        </div>
-
-        {/* Newly unlocked badges */}
-        {summary.newlyUnlockedBadges.length > 0 && (
-          <div className="mt-3 rounded-xl border-2 border-[#14161C] bg-[#FFF2C2] p-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#7A5400]">
-              Badge Unlocked!
-            </div>
-            <div className="mt-1 flex flex-wrap gap-2">
-              {summary.newlyUnlockedBadges.map((id) => {
-                const def = BADGE_DEFS.find((b) => b.id === id);
-                if (!def) return null;
-                return (
-                  <span key={id} className="inline-flex items-center gap-1 text-xs font-bold text-[#14161C]">
-                    <Trophy className="h-3.5 w-3.5 text-[#C08A00]" />
-                    {def.title}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Cards left table */}
-        <div className="mt-3 divide-y divide-[#14161C]/15 rounded-xl border-2 border-[#14161C] bg-white px-3 py-1">
-          {summary.cardsLeftByPlayer.map((row) => (
-            <div key={row.id} className="flex items-center justify-between gap-2 py-1.5 text-xs font-bold">
-              <F4TName
-                f4tUserId={row.f4tUserId}
-                inFree4Talk={inFree4Talk}
-                fallbackName={row.name}
-                className="h-[18px] w-[130px] text-xs font-bold text-[#14161C]"
-                color="#14161C"
-                fontSize="12px"
-                fontWeight="700"
-                lineHeight="18px"
-              />
-              <span className="shrink-0 tabular-nums text-[#5C4B38]">
-                {row.count === 0 ? 'OUT (0)' : `${row.count} cards (${row.value} pts)`}
+          <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-md border border-[#14161C]/20 bg-[#EFE3CA] px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#5C4B38]">
+              Won in {winTimeText}
+            </span>
+            {totalSeriesMatches > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-[#14161C]/20 bg-[#0E4A3C] px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#FFD859]">
+                {totalSeriesMatches === 1 ? '1 Match' : `${totalSeriesMatches} Matches`}
               </span>
+            )}
+          </div>
+          {totalSeriesMatches >= 2 && leaderNames.length > 0 && (
+            <div className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-[#D97706]/35 bg-[#FFF2C2] px-2 py-0.5 text-[10px] font-bold text-[#593A00]">
+              <Crown className="h-3 w-3 shrink-0 fill-[#F4BE2A] text-[#593A00]" />
+              <span>
+                {leaderNames.length === 1
+                  ? `Series 1st: ${leaderNames[0]} (${topWins}W)`
+                  : `Series Tie: ${leaderNames.join(' & ')} (${topWins}W)`}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* 1st / 2nd / 3rd / 4th placements + win/loss tally across continuous matches */}
+        <div className="mt-3 divide-y divide-[#14161C]/12 rounded-xl border-2 border-[#14161C] bg-white px-2.5 py-0.5">
+          {rows.map((row) => (
+            <div key={row.id} className="flex items-center justify-between gap-2 py-1.5 text-xs font-bold">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                {row.finishRank !== null ? (
+                  <span
+                    className={`inline-flex w-[32px] shrink-0 items-center justify-center rounded px-1 py-0.5 text-[9px] font-bold tabular-nums leading-none ${getPodiumBadgeClass(
+                      row.finishRank
+                    )}`}
+                  >
+                    {formatOrdinalRank(row.finishRank)}
+                  </span>
+                ) : (
+                  <span className="w-[32px] shrink-0 text-center text-[9px] font-bold text-[#8C7E68]">
+                    —
+                  </span>
+                )}
+                <F4TName
+                  f4tUserId={row.f4tUserId}
+                  inFree4Talk={inFree4Talk}
+                  fallbackName={row.name}
+                  className={
+                    inFree4Talk && row.f4tUserId
+                      ? 'h-[18px] w-[108px] text-xs font-bold text-[#14161C]'
+                      : 'h-[18px] flex-1 min-w-0 text-xs font-bold text-[#14161C]'
+                  }
+                  color="#14161C"
+                  fontSize="12px"
+                  fontWeight="700"
+                  lineHeight="18px"
+                />
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
+                {row.finishTimeSec !== null && (
+                  <span className="text-[10px] font-semibold text-[#8C7E68]">
+                    {formatDuration(row.finishTimeSec)}
+                  </span>
+                )}
+                <span className="text-[11px] font-bold">
+                  <span className="text-[#169C54]">{row.wins}W</span>
+                  <span className="mx-0.5 text-[#A89A82]">·</span>
+                  <span className="text-[#C83730]">{row.losses}L</span>
+                </span>
+              </div>
             </div>
           ))}
         </div>
 
         {isRoomMatch && !isOwner ? (
-          <div className="mt-4 flex flex-col gap-2">
-            <div className="rounded-xl border-2 border-[#14161C] bg-[#EFE3CA] px-3 py-2.5 text-center font-display text-xs font-bold text-[#5C4B38]">
-              Waiting for the room Owner to start the next round or return to lobby…
+          <div className="mt-3 flex flex-col gap-1.5">
+            <div className="rounded-lg border border-[#14161C]/25 bg-[#EFE3CA] px-2.5 py-1.5 text-center text-[11px] font-bold text-[#5C4B38]">
+              Waiting for Host to rematch…
             </div>
-            <button
-              type="button"
-              onClick={onTitle}
-              className="tactile-btn flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#14161C] bg-white py-2 font-display text-sm font-bold text-[#14161C] cursor-pointer hover:bg-[#EFE3CA]"
-            >
-              <Home className="h-4 w-4" />
-              Leave Room
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="tactile-btn flex items-center justify-center rounded-xl border-2 border-[#14161C] bg-[#F4BE2A] py-2 font-display text-xs font-bold text-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#FFD24A]"
+                >
+                  Close
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onTitle}
+                className={`tactile-btn flex items-center justify-center gap-1 rounded-xl border-2 border-[#14161C] bg-white py-2 font-display text-xs font-bold text-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#EFE3CA] ${
+                  onClose ? '' : 'col-span-2'
+                }`}
+              >
+                <Home className="h-3.5 w-3.5" />
+                Leave
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={isRoomMatch && onBackToLobby ? onBackToLobby : onTitle}
-              className="tactile-btn flex items-center justify-center gap-1.5 rounded-xl border-[3px] border-[#14161C] bg-[#EFE3CA] py-3 font-display text-base font-bold shadow-[0_4px_0_#14161C] cursor-pointer hover:bg-[#E5D4B3]"
+              className="tactile-btn flex items-center justify-center gap-1 rounded-xl border-2 border-[#14161C] bg-[#EFE3CA] py-2.5 font-display text-sm font-bold shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#E5D4B3]"
             >
               <Home className="h-4 w-4" />
               {isRoomMatch && onBackToLobby ? 'Lobby' : 'Menu'}
@@ -244,10 +288,10 @@ export const GameOverModal: React.FC<{
               type="button"
               data-start="true"
               onClick={onPlayAgain}
-              className="tactile-btn flex items-center justify-center gap-1.5 rounded-xl border-[3px] border-[#14161C] bg-[#F4BE2A] py-3 font-display text-base font-bold shadow-[0_4px_0_#14161C] cursor-pointer hover:bg-[#FFD24A]"
+              className="tactile-btn flex items-center justify-center gap-1 rounded-xl border-2 border-[#14161C] bg-[#F4BE2A] py-2.5 font-display text-sm font-bold shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#FFD24A]"
             >
               <RotateCcw className="h-4 w-4" />
-              Play Again
+              Rematch
             </button>
           </div>
         )}

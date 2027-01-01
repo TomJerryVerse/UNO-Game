@@ -10,6 +10,7 @@ import type {
   PlayerState,
   ProgressData,
   RoundSummary,
+  SeriesPlayerStat,
 } from './game/types';
 import {
   BOT_ROSTER,
@@ -20,7 +21,10 @@ import {
   createInitialMatch,
   createSoloSeeds,
   drawCard,
+  formatOrdinalRank,
   getPlayableCards,
+  getPlayerFinishRank,
+  getSeriesSummary,
   getTopDiscard,
   passAfterDraw,
   playCard,
@@ -70,11 +74,23 @@ import {
   RulesModal,
 } from './components/GameModals';
 import {
+  SpectatorTableView,
+  type FloatingReaction,
+  type LiveMoveItem,
+} from './components/SpectatorTableView';
+import {
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Crown,
   Eye,
+  LogOut,
+  Moon,
   Pause,
   RotateCcw,
   RotateCw,
-  Timer,
+  Sun,
+  Trophy,
   Volume2,
   VolumeX,
   Zap,
@@ -96,6 +112,34 @@ function getSeatSlot(
 
 function makeActionId(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+}
+
+function formatTableClock(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (h > 0) return `${h}:${pad(m)}:${pad(rem)}`;
+  return `${m}:${pad(rem)}`;
+}
+
+const TABLE_THEME_KEY = 'uno_table_theme';
+
+function playSyncedEventSound(eventText: string, turnChanged: boolean): void {
+  const evt = eventText || '';
+  if (evt.includes('UNO!')) soundEngine.playUnoShout();
+  else if (evt.includes('CAUGHT')) soundEngine.playCatch();
+  else if (evt.includes('FEVER')) soundEngine.playFeverStart();
+  else if (evt.includes('WIN') || evt.includes('wins 1st') || evt.includes('finished 1st')) {
+    soundEngine.playWin();
+  } else if (evt.includes('SKIP')) soundEngine.playSkip();
+  else if (evt.includes('REVERSE')) soundEngine.playReverse();
+  else if (evt.includes('+4')) soundEngine.playDrawPenalty(4);
+  else if (evt.includes('+2')) soundEngine.playDrawPenalty(2);
+  else if (evt.includes('WILD')) soundEngine.playWild();
+  else if (evt.includes('drew')) soundEngine.playDraw();
+  else if (turnChanged) soundEngine.playCardSnap();
 }
 
 function findFirstOpenSeat(
@@ -252,15 +296,45 @@ function UnoGameShell() {
     })
   );
   const [roundSummary, setRoundSummary] = useState<RoundSummary | null>(null);
+  const [seriesStats, setSeriesStats] = useState<Record<string, SeriesPlayerStat>>({});
+  const [gameOverDismissedMatchId, setGameOverDismissedMatchId] = useState<string | null>(null);
   const [pendingWildCard, setPendingWildCard] = useState<Card | null>(null);
   const [showRules, setShowRules] = useState(false);
+  const [tableTheme, setTableTheme] = useState<'felt' | 'dark'>(() => {
+    try {
+      return window.localStorage.getItem(TABLE_THEME_KEY) === 'dark' ? 'dark' : 'felt';
+    } catch {
+      return 'felt';
+    }
+  });
+  const [scoreBoardOpen, setScoreBoardOpen] = useState(false);
+  const [matchElapsedSec, setMatchElapsedSec] = useState(0);
   const [flyingCards, setFlyingCards] = useState<FlyingCardAnim[]>([]);
   const [confettiBurstKey, setConfettiBurstKey] = useState(0);
   const [discardPopKey, setDiscardPopKey] = useState(0);
+  const [reactions, setReactions] = useState<FloatingReaction[]>([]);
+  const [moveFeed, setMoveFeed] = useState<LiveMoveItem[]>([]);
+
+  const toggleTableTheme = useCallback(() => {
+    setTableTheme((prev) => {
+      const next = prev === 'dark' ? 'felt' : 'dark';
+      try {
+        window.localStorage.setItem(TABLE_THEME_KEY, next);
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
 
   const animSeqRef = useRef(0);
+  const reactionSeqRef = useRef(0);
+  const lastFeedEventIdRef = useRef<number>(-1);
+  const lastFeedMatchIdRef = useRef<string>('');
   const seenActionsRef = useRef<Set<string>>(new Set());
   const seenOnlineActionsRef = useRef<Set<string>>(new Set());
+  const seriesStatsRef = useRef<Record<string, SeriesPlayerStat>>(seriesStats);
+  const lastFinalizedMatchIdRef = useRef<string | null>(null);
   const gameStateRef = useRef(gameState);
   const progressRef = useRef(progress);
   const f4tStateRef = useRef(f4tState);
@@ -282,6 +356,7 @@ function UnoGameShell() {
   const kickCooldownUntilRef = useRef(0);
   const onlineEffectiveHostIdRef = useRef<string>(localPlayerId);
 
+  seriesStatsRef.current = seriesStats;
   gameStateRef.current = gameState;
   progressRef.current = progress;
   f4tStateRef.current = f4tState;
@@ -297,6 +372,38 @@ function UnoGameShell() {
   if (onlineRoom) {
     roomVersionRef.current = Math.max(roomVersionRef.current, onlineRoom.version);
   }
+
+  // Live ticking elapsed match duration (freezes once the round ends)
+  useEffect(() => {
+    if (gameState.phase === 'title') {
+      setMatchElapsedSec(0);
+      return;
+    }
+    if (gameState.phase === 'gameover') {
+      const times = Object.values(gameState.finishTimesSec ?? {});
+      if (times.length > 0) {
+        setMatchElapsedSec(Math.max(...times));
+      } else {
+        setMatchElapsedSec(Math.max(0, Math.floor((Date.now() - gameState.startedAtMs) / 1000)));
+      }
+      return;
+    }
+    const update = () => {
+      setMatchElapsedSec(Math.max(0, Math.floor((Date.now() - gameState.startedAtMs) / 1000)));
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [gameState.finishTimesSec, gameState.matchId, gameState.phase, gameState.startedAtMs]);
+
+  useEffect(() => {
+    if (!scoreBoardOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setScoreBoardOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [scoreBoardOpen]);
 
   // Live 1-second countdown after being kicked (30s rejoin lock)
   useEffect(() => {
@@ -509,10 +616,12 @@ function UnoGameShell() {
     currentIds.forEach((id) => seenF4tParticipantsRef.current.add(id));
 
     if (f4tSdk.isHost()) {
+      const phaseNow = gameStateRef.current.phase;
       const status: 'waiting' | 'playing' =
-        gameStateRef.current.mode === 'room' && gameStateRef.current.phase !== 'title'
+        gameStateRef.current.mode === 'room' && (phaseNow === 'playing' || phaseNow === 'paused')
           ? 'playing'
           : 'waiting';
+      const ownerId = f4tSdk.getOwnerId() ?? undefined;
       newIds.forEach((id) => {
         broadcastF4tLobby(
           f4tLobbyPlayersRef.current,
@@ -521,8 +630,12 @@ function UnoGameShell() {
           f4tFillWithBotsRef.current,
           id
         );
-        if (status === 'playing') {
-          f4tSdk.sendTo(id, { type: 'STATE_SYNC', actionId: makeActionId(), state: gameStateRef.current }, 'TCP');
+        if (status === 'playing' || phaseNow === 'gameover') {
+          f4tSdk.sendTo(
+            id,
+            { type: 'STATE_SYNC', actionId: makeActionId(), state: gameStateRef.current, ownerId },
+            'TCP'
+          );
         }
       });
       return;
@@ -601,12 +714,14 @@ function UnoGameShell() {
     ) => {
       spawnFly(card, false, fromSeat, 'discard');
       setDiscardPopKey((k) => k + 1);
-      if (effect === 'win') {
+      if (effect === 'win' || effect === 'finish') {
         if (winnerIsHuman) {
           soundEngine.playWin();
           setConfettiBurstKey((k) => k + 1);
-        } else {
+        } else if (effect === 'win') {
           soundEngine.playLose();
+        } else {
+          soundEngine.playCardSnap();
         }
       } else if (effect === 'skip') {
         soundEngine.playSkip();
@@ -628,6 +743,14 @@ function UnoGameShell() {
 
   const finalizeMatch = useCallback(
     (finishedState: GameState) => {
+      if (finishedState.seriesStats) {
+        seriesStatsRef.current = finishedState.seriesStats;
+        setSeriesStats(finishedState.seriesStats);
+      }
+      if (lastFinalizedMatchIdRef.current === finishedState.matchId) {
+        return;
+      }
+      lastFinalizedMatchIdRef.current = finishedState.matchId;
       const result = applyMatchOutcome(progressRef.current, finishedState, myPlayerId);
       setProgress(result.progress);
       saveProgress(result.progress);
@@ -652,7 +775,8 @@ function UnoGameShell() {
         return;
       }
       if (next.mode === 'room' && f4tStateRef.current.inFree4Talk && isF4tHostRef.current) {
-        f4tSdk.broadcast({ type: 'STATE_SYNC', actionId: makeActionId(), state: next }, 'TCP');
+        const ownerId = f4tSdk.getOwnerId() ?? undefined;
+        f4tSdk.broadcast({ type: 'STATE_SYNC', actionId: makeActionId(), state: next, ownerId }, 'TCP');
       }
     },
     [localPlayerId, onlineRoomCode]
@@ -672,16 +796,27 @@ function UnoGameShell() {
       );
       const fromSeat = getSeatSlot(actorIdx, myIdx, res.state.players.length);
       if (actorCard) {
-        celebrateEffect(res.effect, actorCard, fromSeat, res.state.winnerId === myPlayerId);
+        const celebratedMe =
+          res.effect === 'finish' ? actorId === myPlayerId : res.state.winnerId === myPlayerId;
+        celebrateEffect(res.effect, actorCard, fromSeat, celebratedMe);
       }
 
       setGameState(res.state);
       broadcastIfHost(res.state, res.effect === 'win' ? 'finished' : 'playing');
       if (res.effect === 'win') {
+        if (res.state.mode === 'room' && f4tStateRef.current.inFree4Talk && isF4tHostRef.current) {
+          setF4tLobbyStatus('waiting');
+          broadcastF4tLobby(
+            f4tLobbyPlayersRef.current,
+            'waiting',
+            f4tMaxPlayersRef.current,
+            f4tFillWithBotsRef.current
+          );
+        }
         finalizeMatch(res.state);
       }
     },
-    [broadcastIfHost, celebrateEffect, finalizeMatch, myPlayerId]
+    [broadcastF4tLobby, broadcastIfHost, celebrateEffect, finalizeMatch, myPlayerId]
   );
 
   const executeDraw = useCallback(
@@ -737,7 +872,7 @@ function UnoGameShell() {
   );
 
   // Start an online friend match (effective Host only!)
-  const startOnlineHostMatch = useCallback(async () => {
+  const startOnlineHostMatch = useCallback(async (resetSeries = false) => {
     const room = onlineRoomRef.current;
     const joined = onlinePlayersRef.current;
     if (!room || !onlineRoomCode || onlineEffectiveHostIdRef.current !== localPlayerId) return;
@@ -768,13 +903,22 @@ function UnoGameShell() {
 
     if (seeds.length < 2) return;
 
+    const baseStats = resetSeries ? {} : seriesStatsRef.current;
+    if (resetSeries) {
+      seriesStatsRef.current = {};
+      setSeriesStats({});
+    }
+
     const next = createInitialMatch(seeds, {
       mode: 'room',
       difficulty: 'normal',
       phase: 'playing',
+      seriesStats: baseStats,
     });
 
     seenOnlineActionsRef.current.clear();
+    lastFinalizedMatchIdRef.current = null;
+    setGameOverDismissedMatchId(null);
     setPendingWildCard(null);
     setRoundSummary(null);
     setGameState(next);
@@ -803,16 +947,24 @@ function UnoGameShell() {
         if (onlineEffectiveHostIdRef.current !== localPlayerId && room.gameState) {
           const prevEvent = gameStateRef.current.eventCounter;
           const prevTurn = gameStateRef.current.turnNumber;
+          const prevMatchId = gameStateRef.current.matchId;
+          if (room.gameState.seriesStats) {
+            seriesStatsRef.current = room.gameState.seriesStats;
+            setSeriesStats(room.gameState.seriesStats);
+          }
+          if (room.gameState.matchId !== prevMatchId && room.status === 'playing') {
+            lastFinalizedMatchIdRef.current = null;
+            setGameOverDismissedMatchId(null);
+          }
           setGameState(room.gameState);
-          if (room.gameState.turnNumber !== prevTurn) {
+          const turnChanged = room.gameState.turnNumber !== prevTurn;
+          if (turnChanged) {
             setDiscardPopKey((k) => k + 1);
-            soundEngine.playCardSnap();
           }
           if (room.gameState.eventCounter !== prevEvent) {
-            const evt = room.gameState.lastEvent?.text || '';
-            if (evt.includes('UNO!')) soundEngine.playUnoShout();
-            else if (evt.includes('CAUGHT')) soundEngine.playCatch();
-            else if (evt.includes('FEVER')) soundEngine.playFeverStart();
+            playSyncedEventSound(room.gameState.lastEvent?.text || '', turnChanged);
+          } else if (turnChanged) {
+            soundEngine.playCardSnap();
           }
           if (room.status === 'finished' && room.gameState.winnerId) {
             finalizeMatch(room.gameState);
@@ -893,10 +1045,14 @@ function UnoGameShell() {
     startOnlineHostMatch,
   ]);
 
-  // Create a room lobby as Host (no manual username prompt — uses Free4Talk profile or auto label)
+  // Create a new match lobby as Host — always resets session win/loss tally
   const handleCreateRoom = useCallback(async () => {
     setLobbyError(null);
     soundEngine.unlock();
+    seriesStatsRef.current = {};
+    setSeriesStats({});
+    lastFinalizedMatchIdRef.current = null;
+    setGameOverDismissedMatchId(null);
 
     if (f4tStateRef.current.inFree4Talk && f4tStateRef.current.me) {
       const me = f4tStateRef.current.me;
@@ -961,13 +1117,17 @@ function UnoGameShell() {
     setLobbyError(null);
     soundEngine.unlock();
 
-    // Inside a Free4Talk voice room: enter Shared Lobby & sync with Room Owner
+    // Inside a Free4Talk voice room: enter Shared Lobby (or rejoin/watch live game) & sync with Room Owner
     if (f4tStateRef.current.inFree4Talk && f4tStateRef.current.me) {
       const me = f4tStateRef.current.me;
       const myId = `f4t-${me.id}`;
       const displayName = f4tSdk.getDisplayName(me, 1);
+      const isLivePlaying = f4tLobbyStatusRef.current === 'playing';
       setF4tExitedLobbyToSolo(false);
-      setInF4tLobby(true);
+      setGameOverDismissedMatchId(null);
+      if (!isLivePlaying) {
+        setInF4tLobby(true);
+      }
       soundEngine.playCardSnap();
       const ownerUserId = f4tSdk.getOwnerId();
       f4tGuestJoinedRef.current = true;
@@ -981,18 +1141,20 @@ function UnoGameShell() {
         seatIndex: f4tSdk.isHost() ? 0 : null,
       };
       if (f4tSdk.isHost()) {
-        const nextList = assignSeatAuthoritative(
-          f4tLobbyPlayersRef.current,
-          myId,
-          me.id,
-          displayName,
-          0,
-          f4tMaxPlayersRef.current,
-          ownerUserId
-        );
-        f4tLobbyPlayersRef.current = nextList;
-        setF4tLobbyPlayers(nextList);
-        broadcastF4tLobby(nextList, 'waiting', f4tMaxPlayersRef.current, f4tFillWithBotsRef.current);
+        if (!isLivePlaying) {
+          const nextList = assignSeatAuthoritative(
+            f4tLobbyPlayersRef.current,
+            myId,
+            me.id,
+            displayName,
+            0,
+            f4tMaxPlayersRef.current,
+            ownerUserId
+          );
+          f4tLobbyPlayersRef.current = nextList;
+          setF4tLobbyPlayers(nextList);
+          broadcastF4tLobby(nextList, 'waiting', f4tMaxPlayersRef.current, f4tFillWithBotsRef.current);
+        }
       } else {
         if (ownerUserId) {
           f4tSdk.sendTo(ownerUserId, { type: 'PLAYER_JOIN', actionId: makeActionId(), player: guestEntry }, 'TCP');
@@ -1014,9 +1176,17 @@ function UnoGameShell() {
         setLobbyError(res.error);
       } else {
         roomVersionRef.current = res.room.version;
+        setGameOverDismissedMatchId(null);
         setOnlineRoom(res.room);
         setOnlineRoomCode(res.room.code);
         setOnlinePlayers(res.players);
+        if (res.room.status === 'playing' && res.room.gameState) {
+          if (res.room.gameState.seriesStats) {
+            seriesStatsRef.current = res.room.gameState.seriesStats;
+            setSeriesStats(res.room.gameState.seriesStats);
+          }
+          setGameState(res.room.gameState);
+        }
         soundEngine.playCardSnap();
       }
     } catch (error) {
@@ -1058,6 +1228,7 @@ function UnoGameShell() {
     setOnlinePlayers([]);
     setPendingWildCard(null);
     setRoundSummary(null);
+    setGameOverDismissedMatchId(null);
     setGameState((prev) => ({ ...prev, phase: 'title' }));
   }, [broadcastF4tLobby, localPlayerId, onlineRoomCode]);
 
@@ -1225,7 +1396,7 @@ function UnoGameShell() {
 
   // Solo or Free4Talk Voice Room Start
   const startLocalOrF4tMatch = useCallback(
-    (modeOverride?: GameMode) => {
+    (modeOverride?: GameMode, resetSeries = false) => {
       soundEngine.unlock();
       const targetMode = modeOverride ?? gameMode;
 
@@ -1266,11 +1437,20 @@ function UnoGameShell() {
         seeds = createSoloSeeds(playerCount, 'You');
       }
 
+      const baseStats = resetSeries ? {} : seriesStatsRef.current;
+      if (resetSeries) {
+        seriesStatsRef.current = {};
+        setSeriesStats({});
+      }
+
       const next = createInitialMatch(seeds, {
         mode: targetMode === 'room' && f4tStateRef.current.inFree4Talk ? 'room' : 'solo',
         difficulty,
         phase: 'playing',
+        seriesStats: baseStats,
       });
+      lastFinalizedMatchIdRef.current = null;
+      setGameOverDismissedMatchId(null);
       setInF4tLobby(false);
       setPendingWildCard(null);
       setRoundSummary(null);
@@ -1281,6 +1461,7 @@ function UnoGameShell() {
       }
       soundEngine.playCardSnap();
       if (next.mode === 'room' && f4tStateRef.current.inFree4Talk) {
+        const ownerId = f4tSdk.getOwnerId() ?? undefined;
         setF4tLobbyStatus('playing');
         broadcastF4tLobby(
           f4tLobbyPlayersRef.current,
@@ -1288,11 +1469,57 @@ function UnoGameShell() {
           f4tMaxPlayersRef.current,
           f4tFillWithBotsRef.current
         );
-        f4tSdk.broadcast({ type: 'START_MATCH', actionId: makeActionId(), state: next }, 'TCP');
+        f4tSdk.broadcast({ type: 'START_MATCH', actionId: makeActionId(), state: next, ownerId }, 'TCP');
       }
     },
     [broadcastF4tLobby, difficulty, gameMode, playerCount]
   );
+
+  // Floating emoji reaction helper & live move feed tracker
+  const spawnReaction = useCallback((emoji: string, senderName: string) => {
+    const id = ++reactionSeqRef.current;
+    const leftPct = 14 + Math.random() * 72;
+    const driftPx = (Math.random() - 0.5) * 70;
+    setReactions((prev) => [...prev.slice(-14), { id, emoji, senderName, leftPct, driftPx }]);
+    window.setTimeout(() => {
+      setReactions((prev) => prev.filter((r) => r.id !== id));
+    }, 2300);
+  }, []);
+
+  const handleSpectatorReact = useCallback(
+    (emoji: string) => {
+      soundEngine.unlock();
+      const senderName = f4tStateRef.current.me?.name ?? 'Viewer';
+      const senderId = f4tStateRef.current.me?.id ?? localPlayerId;
+      spawnReaction(emoji, senderName);
+      if (f4tStateRef.current.inFree4Talk) {
+        f4tSdk.broadcast({
+          type: 'SPECTATOR_REACT',
+          actionId: makeActionId(),
+          emoji,
+          senderName,
+          senderId,
+        });
+      }
+    },
+    [localPlayerId, spawnReaction]
+  );
+
+  useEffect(() => {
+    if (gameState.matchId !== lastFeedMatchIdRef.current) {
+      lastFeedMatchIdRef.current = gameState.matchId;
+      lastFeedEventIdRef.current = -1;
+      setMoveFeed([]);
+    }
+    const ev = gameState.lastEvent;
+    if (ev && ev.id !== lastFeedEventIdRef.current) {
+      lastFeedEventIdRef.current = ev.id;
+      setMoveFeed((prev) => [
+        { id: ev.id, text: ev.text, tone: ev.tone },
+        ...prev.filter((item) => item.id !== ev.id),
+      ].slice(0, 5));
+    }
+  }, [gameState.lastEvent, gameState.matchId]);
 
   // Free4Talk SDK integration (Owner-authoritative Shared Lobby + seat selection + live match sync)
   useEffect(() => {
@@ -1308,8 +1535,9 @@ function UnoGameShell() {
           if (filtered.length !== prev.length) {
             f4tLobbyPlayersRef.current = filtered;
             setF4tLobbyPlayers(filtered);
+            const phaseNow = gameStateRef.current.phase;
             const status: 'waiting' | 'playing' =
-              gameStateRef.current.mode === 'room' && gameStateRef.current.phase !== 'title'
+              gameStateRef.current.mode === 'room' && (phaseNow === 'playing' || phaseNow === 'paused')
                 ? 'playing'
                 : 'waiting';
             broadcastF4tLobby(filtered, status, f4tMaxPlayersRef.current, f4tFillWithBotsRef.current);
@@ -1329,6 +1557,11 @@ function UnoGameShell() {
 
         const amOwner = f4tSdk.isHost();
         const ownerUserId = f4tSdk.getOwnerId();
+
+        if (payload.type === 'SPECTATOR_REACT') {
+          spawnReaction(payload.emoji, payload.senderName || 'Viewer');
+          return;
+        }
 
         if (payload.type === 'PLAYER_JOIN') {
           if (amOwner) {
@@ -1444,8 +1677,9 @@ function UnoGameShell() {
         if (payload.type === 'REQ_LOBBY_STATE') {
           if (amOwner) {
             const target = fromId || undefined;
+            const phaseNow = gameStateRef.current.phase;
             const status: 'waiting' | 'playing' =
-              gameStateRef.current.mode === 'room' && gameStateRef.current.phase !== 'title'
+              gameStateRef.current.mode === 'room' && (phaseNow === 'playing' || phaseNow === 'paused')
                 ? 'playing'
                 : 'waiting';
             broadcastF4tLobby(
@@ -1455,11 +1689,12 @@ function UnoGameShell() {
               f4tFillWithBotsRef.current,
               target
             );
-            if (status === 'playing') {
+            if (status === 'playing' || (gameStateRef.current.mode === 'room' && phaseNow === 'gameover')) {
               const stateMsg: RoomPayload = {
                 type: 'STATE_SYNC',
                 actionId: makeActionId(),
                 state: gameStateRef.current,
+                ownerId: ownerUserId ?? undefined,
               };
               if (target) f4tSdk.sendTo(target, stateMsg, 'TCP');
               else f4tSdk.broadcast(stateMsg, 'TCP');
@@ -1547,13 +1782,33 @@ function UnoGameShell() {
         }
 
         if (payload.type === 'START_MATCH' || payload.type === 'STATE_SYNC') {
-          if (!f4tSdk.isFromOwner(fromId)) return;
+          if (!f4tSdk.isFromOwner(fromId, payload.ownerId)) return;
+          const prevMatchId = gameStateRef.current.matchId;
+          const prevEvent = gameStateRef.current.eventCounter;
           setInF4tLobby(false);
           setF4tExitedLobbyToSolo(false);
           setF4tLobbyStatus(payload.state.phase === 'gameover' ? 'waiting' : 'playing');
           setPendingWildCard(null);
           setShowRules(false);
+          if (payload.state.seriesStats) {
+            seriesStatsRef.current = payload.state.seriesStats;
+            setSeriesStats(payload.state.seriesStats);
+          }
+          if (payload.type === 'START_MATCH' || (payload.state.matchId !== prevMatchId && payload.state.phase === 'playing')) {
+            lastFinalizedMatchIdRef.current = null;
+            setGameOverDismissedMatchId(null);
+          }
+          const prevTurn = gameStateRef.current.turnNumber;
           setGameState(payload.state);
+          const turnChanged = payload.state.turnNumber !== prevTurn;
+          if (turnChanged) {
+            setDiscardPopKey((k) => k + 1);
+          }
+          if (payload.state.eventCounter !== prevEvent) {
+            playSyncedEventSound(payload.state.lastEvent?.text || '', turnChanged);
+          } else if (turnChanged) {
+            soundEngine.playCardSnap();
+          }
           if (payload.state.phase === 'gameover' && payload.state.winnerId) {
             finalizeMatch(payload.state);
           } else {
@@ -1574,6 +1829,10 @@ function UnoGameShell() {
           executeCallUno(payload.playerId);
         } else if (payload.type === 'REQ_CATCH_UNO') {
           executeCatchUno(payload.catcherId, payload.targetId);
+        } else if (payload.type === 'REQ_REMATCH') {
+          if (gameStateRef.current.phase === 'gameover') {
+            startLocalOrF4tMatch('room');
+          }
         }
       },
     });
@@ -1586,9 +1845,11 @@ function UnoGameShell() {
     executePass,
     executePlay,
     finalizeMatch,
+    spawnReaction,
+    startLocalOrF4tMatch,
   ]);
 
-  // ?autostart=1 support (instant solo table for quick demos & tests)
+  // ?autostart=1 support
   const autoStartedRef = useRef(false);
   useEffect(() => {
     if (autoStartedRef.current) return;
@@ -1799,18 +2060,25 @@ function UnoGameShell() {
   };
 
   const togglePause = useCallback(() => {
+    if (
+      gameStateRef.current.mode === 'room' &&
+      !gameStateRef.current.players.some((p) => p.id === myPlayerId)
+    ) {
+      return;
+    }
     setGameState((prev) => {
       if (prev.phase === 'playing') return { ...prev, phase: 'paused' };
       if (prev.phase === 'paused') return { ...prev, phase: 'playing' };
       return prev;
     });
-  }, []);
+  }, [myPlayerId]);
 
   const goToTitle = useCallback(() => {
     if (isOnlineRoom || (gameState.mode === 'room' && f4tStateRef.current.inFree4Talk)) {
       handleLeaveOnlineRoom();
       return;
     }
+    setMoveFeed([]);
     setPendingWildCard(null);
     setRoundSummary(null);
     setGameState((prev) => ({ ...prev, phase: 'title' }));
@@ -1896,6 +2164,7 @@ function UnoGameShell() {
           fillWithBots={f4tFillWithBots}
           inFree4Talk
           muted={progress.muted}
+          seriesStats={seriesStats}
           onSelectSeat={handleSelectSeat}
           onKickPlayer={isF4tHost ? handleKickPlayer : undefined}
           onStartMatch={() => startLocalOrF4tMatch('room')}
@@ -1924,6 +2193,7 @@ function UnoGameShell() {
           fillWithBots={onlineRoom.fillWithBots}
           inFree4Talk={false}
           muted={progress.muted}
+          seriesStats={seriesStats}
           onSelectSeat={handleSelectSeat}
           onKickPlayer={isOnlineHost ? handleKickPlayer : undefined}
           onStartMatch={() => startOnlineHostMatch().catch(() => {})}
@@ -1970,24 +2240,78 @@ function UnoGameShell() {
   }
 
   /* ───────────── 3. ACTIVE GAME TABLE ───────────── */
+  const finishedOrder = gameState.finishedOrder ?? [];
+  const isGameOver = gameState.phase === 'gameover';
+  const activeSeriesStats = gameState.seriesStats ?? seriesStats;
   const myPlayer = isSpectator ? undefined : gameState.players[myPlayerIndex];
+  const myFinishRank = myPlayer
+    ? getPlayerFinishRank(myPlayer.id, finishedOrder, gameState.players, isGameOver)
+    : null;
+  const isMyFinished = myFinishRank !== null;
+  const isWatchingOnly = isSpectator || isMyFinished;
+
+  const watcherCount = f4tState.inFree4Talk
+    ? Math.max(
+        1,
+        f4tState.participants.filter(
+          (p) => !gameState.players.some((pl) => pl.f4tUserId === p.id)
+        ).length
+      )
+    : 1;
+
+  if (isWatchingOnly) {
+    return (
+      <>
+        <SpectatorTableView
+          gameState={gameState}
+          seriesStats={activeSeriesStats}
+          watcherCount={watcherCount}
+          inFree4Talk={f4tState.inFree4Talk}
+          muted={progress.muted}
+          flyingCards={flyingCards}
+          confettiBurstKey={confettiBurstKey}
+          discardPopKey={discardPopKey}
+          reactions={reactions}
+          moveFeed={moveFeed}
+          myFinishRank={myFinishRank}
+          showResultsButton={Boolean(
+            gameState.phase === 'gameover' &&
+              roundSummary &&
+              gameOverDismissedMatchId === gameState.matchId
+          )}
+          onShowResults={() => setGameOverDismissedMatchId(null)}
+          onReact={handleSpectatorReact}
+          onToggleMute={toggleMute}
+          onLeave={goToTitle}
+        />
+        {gameState.phase === 'gameover' && roundSummary && gameOverDismissedMatchId !== gameState.matchId && (
+          <GameOverModal
+            summary={roundSummary}
+            onPlayAgain={handlePlayAgain}
+            onTitle={goToTitle}
+            onClose={() => setGameOverDismissedMatchId(gameState.matchId)}
+            isRoomMatch={gameState.mode === 'room'}
+            isOwner={isOnlineRoom ? isOnlineHost : isF4tHost}
+            inFree4Talk={f4tState.inFree4Talk}
+            onBackToLobby={handleReturnToLobby}
+          />
+        )}
+      </>
+    );
+  }
+
   const currentTurnPlayer = gameState.players[gameState.currentPlayerIndex];
-  const isMyTurn = !isSpectator && currentTurnPlayer?.id === myPlayerId && gameState.phase === 'playing';
+  const isMyTurn = !isWatchingOnly && currentTurnPlayer?.id === myPlayerId && gameState.phase === 'playing';
   const topDiscard = getTopDiscard(gameState);
   const playableSet = new Set(
     isMyTurn ? getPlayableCards(gameState, myPlayerId).map((c) => c.id) : []
   );
   const canCallUno =
-    !isSpectator &&
+    !isWatchingOnly &&
     gameState.phase === 'playing' &&
     myPlayer &&
     !myPlayer.unoCalled &&
     (myPlayer.hand.length === 1 || (myPlayer.hand.length === 2 && isMyTurn));
-  const catchableOpponents = isSpectator
-    ? []
-    : gameState.players.filter(
-        (p) => p.id !== myPlayerId && p.unoVulnerable && p.hand.length === 1
-      );
 
   const seats: Partial<Record<'top' | 'left' | 'right', PlayerState>> = {};
   gameState.players.forEach((p, idx) => {
@@ -1997,23 +2321,66 @@ function UnoGameShell() {
 
   const activeSuitPal = SUIT_PALETTE[gameState.activeColor];
   const needDrawHint = isMyTurn && playableSet.size === 0 && !gameState.drawnCardId;
+  const isDarkTable = tableTheme === 'dark';
+  const mainSurfaceCls = isDarkTable
+    ? 'bg-[#2B3342]/90 border border-white/12 text-[#F1F5F9]'
+    : 'bg-black/30 border border-white/12 text-[#FFF9EE]';
+  const mainMutedCls = isDarkTable ? 'text-[#94A3B8]' : 'text-white/65';
+  const mainIconBtnCls = isDarkTable
+    ? 'bg-[#2B3342]/90 border border-white/12 text-[#F1F5F9] hover:bg-[#364053]'
+    : 'bg-black/30 border border-white/12 text-[#FFF9EE] hover:bg-black/45';
+  const mainLabelChipCls = isDarkTable
+    ? 'bg-[#1B222E]/90 border border-white/10'
+    : 'bg-black/35 border border-white/12';
+  const activeSuitLabelColor = (() => {
+    if (gameState.activeColor === 'green') return isDarkTable ? '#4ADE80' : '#6EE7B7';
+    if (gameState.activeColor === 'red') return '#F87171';
+    if (gameState.activeColor === 'blue') return '#60A5FA';
+    if (gameState.activeColor === 'yellow') return '#FACC15';
+    return '#E2E8F0';
+  })();
+  const mainSeriesSummary = getSeriesSummary(activeSeriesStats, gameState.players);
+  const currentMatchNumber = mainSeriesSummary.totalMatches + (isGameOver ? 0 : 1);
+  const scoreboardRows = gameState.players
+    .map((p) => ({
+      player: p,
+      rank: getPlayerFinishRank(p.id, finishedOrder, gameState.players, isGameOver),
+      stat: activeSeriesStats[p.id],
+      isTurn:
+        !finishedOrder.includes(p.id) &&
+        currentTurnPlayer?.id === p.id &&
+        gameState.phase === 'playing',
+    }))
+    .sort((a, b) => {
+      if (a.rank !== null && b.rank !== null) return a.rank - b.rank;
+      if (a.rank !== null) return -1;
+      if (b.rank !== null) return 1;
+      return a.player.hand.length - b.player.hand.length;
+    });
 
   const renderOpponentSeat = (
     player: PlayerState | undefined,
     position: 'top' | 'left' | 'right'
   ) => {
     if (!player) return null;
-    const isTurn = currentTurnPlayer?.id === player.id;
-    const isCatchable = player.unoVulnerable && player.hand.length === 1;
-    const maxFanCards = Math.min(player.hand.length, position === 'top' ? 9 : 6);
+    const finishRank = getPlayerFinishRank(player.id, finishedOrder, gameState.players, isGameOver);
+    const isFinished = finishRank !== null;
+    const playerStat = activeSeriesStats[player.id];
+    const isTurn = !isFinished && currentTurnPlayer?.id === player.id && gameState.phase === 'playing';
+    const isUno = !isFinished && player.hand.length === 1;
+    const isCatchable = !isFinished && player.unoVulnerable && player.hand.length === 1;
+    const maxFanCards = isFinished ? 0 : Math.min(player.hand.length, position === 'top' ? 8 : 6);
+    const showF4tName = Boolean(f4tState.inFree4Talk && player.f4tUserId);
 
     return (
-      <div className="relative flex min-w-0 flex-col items-center gap-1">
+      <div className="relative flex min-w-0 flex-col items-center gap-1 sm:gap-1.5">
         <div
-          className={`flex items-center gap-1.5 sm:gap-2 rounded-xl border-2 px-1.5 py-1 sm:px-2.5 sm:py-1.5 shadow-[0_4px_0_rgba(0,0,0,0.4)] transition-transform ${
-            isTurn
-              ? 'border-[#FFD859] bg-[#175B4B] scale-[1.04]'
-              : 'border-[#14161C] bg-[#0B342A]/95'
+          className={`relative flex items-center gap-1.5 sm:gap-2 rounded-full px-1.5 py-1 pr-2 sm:px-2.5 sm:py-1.5 sm:pr-3 transition-all duration-300 ${mainSurfaceCls} ${
+            isFinished
+              ? 'ring-2 ring-[#F4BE2A]/85'
+              : isTurn
+              ? 'ring-2 ring-[#F4BE2A] shadow-[0_0_16px_rgba(244,190,42,0.34)]'
+              : ''
           }`}
         >
           <F4TAvatar
@@ -2021,54 +2388,87 @@ function UnoGameShell() {
             inFree4Talk={f4tState.inFree4Talk}
             fallbackText={player.avatarInitial}
             bgColor={player.avatarColor}
-            className="h-6 w-6 sm:h-8 sm:w-8 text-xs sm:text-sm text-[#14161C]"
+            className="h-5 w-5 sm:h-7 sm:w-7 text-[10px] sm:text-xs text-[#14161C]"
           />
-          <div className="min-w-0 leading-tight">
-            <F4TName
-              f4tUserId={player.f4tUserId}
-              inFree4Talk={f4tState.inFree4Talk}
-              fallbackName={player.name}
-              className="h-[15px] sm:h-[17px] w-[54px] sm:w-[96px] text-[10px] sm:text-xs font-bold text-[#FFF9EE]"
-              color="#FFF9EE"
-              fontSize="11px"
-              fontWeight="700"
-              lineHeight="16px"
-            />
-            <div className="flex items-center gap-1 text-[10px] font-bold tabular-nums text-[#FFD859] whitespace-nowrap">
-              <span>{player.hand.length}</span>
-              <span className="hidden sm:inline">{player.hand.length === 1 ? 'card' : 'cards'}</span>
-              {player.unoCalled && player.hand.length === 1 && (
-                <span className="rounded bg-[#E13B33] px-1 text-[9px] text-white">UNO!</span>
+          <div className="min-w-0 leading-none">
+            <div className="flex items-center gap-1">
+              {showF4tName ? (
+                <F4TName
+                  f4tUserId={player.f4tUserId}
+                  inFree4Talk={f4tState.inFree4Talk}
+                  fallbackName={player.name}
+                  className="h-[14px] sm:h-[15px] w-[44px] sm:w-[78px] text-[10px] sm:text-xs font-bold text-[#FFF9EE]"
+                  color="#FFF9EE"
+                  fontSize="11px"
+                  fontWeight="700"
+                  lineHeight="15px"
+                />
+              ) : (
+                <span className="max-w-[46px] sm:max-w-[82px] truncate text-[10px] sm:text-xs font-bold">
+                  {player.name}
+                </span>
+              )}
+              {isFinished && finishRank !== null && (
+                <span className="shrink-0 rounded-full bg-[#F4BE2A] px-1.5 py-0.5 text-[8px] sm:text-[9px] font-bold leading-none text-[#14161C]">
+                  {formatOrdinalRank(finishRank)}
+                </span>
               )}
             </div>
-          </div>
-        </div>
-
-        <div className="ls-hide-fan flex items-center justify-center">
-          {Array.from({ length: maxFanCards }).map((_, i) => {
-            const offset = i - (maxFanCards - 1) / 2;
-            return (
-              <div
-                key={i}
-                className="h-[24px] w-[17px] sm:h-[44px] sm:w-[31px] drop-shadow-[0_2px_3px_rgba(0,0,0,0.45)]"
-                style={{
-                  marginLeft: i === 0 ? 0 : '-11px',
-                  transform: `rotate(${offset * 6}deg) translateY(${Math.abs(offset) * 1.5}px)`,
-                }}
-              >
-                <UnoCardSvg faceDown />
+            {playerStat && (playerStat.wins > 0 || playerStat.losses > 0) && (
+              <div className={`mt-0.5 hidden sm:block text-[9px] font-semibold tabular-nums leading-none ${mainMutedCls}`}>
+                {playerStat.wins}W·{playerStat.losses}L
               </div>
-            );
-          })}
+            )}
+          </div>
+          {!isFinished && (
+            <span
+              className={`ml-0.5 shrink-0 rounded-full px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold tabular-nums leading-none ${
+                isUno
+                  ? 'catch-btn-pulse bg-[#E13B33] text-white'
+                  : isDarkTable
+                  ? 'bg-white/12 text-[#F1F5F9]'
+                  : 'bg-white/16 text-white'
+              }`}
+            >
+              {isUno ? (player.unoCalled ? 'UNO!' : '1') : player.hand.length}
+            </span>
+          )}
         </div>
 
+        {/* Live Face-Down Opponent Card Fan (shrinks one by one as cards are played) */}
+        {maxFanCards > 0 && (
+          <div className="ls-hide-fan flex min-h-[24px] sm:min-h-[46px] items-center justify-center px-1">
+            {Array.from({ length: maxFanCards }).map((_, i) => {
+              const offset = i - (maxFanCards - 1) / 2;
+              return (
+                <div
+                  key={`${player.id}-fan-${i}`}
+                  className="h-[24px] w-[17px] sm:h-[44px] sm:w-[31px] shrink-0 rounded-[4px] sm:rounded-[5px] drop-shadow-[0_3px_5px_rgba(0,0,0,0.45)] transition-all duration-300"
+                  style={{
+                    marginLeft: i === 0 ? 0 : '-10px',
+                    transform: `rotate(${offset * 4.5}deg) translateY(${Math.abs(offset) * 1.1}px)`,
+                    zIndex: i,
+                  }}
+                >
+                  <UnoCardSvg faceDown />
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Single clear Catch +2 button anchored below vulnerable seat without shifting side-seat alignment */}
         {isCatchable && gameState.phase === 'playing' && (
           <button
             type="button"
             onClick={() => handleCatchTap(player.id)}
-            className="tactile-btn uno-ready-pulse mt-0.5 flex items-center gap-0.5 sm:gap-1 rounded-lg border-2 border-[#14161C] bg-[#E13B33] px-2 py-1 sm:px-2.5 font-display text-[10px] sm:text-[11px] font-bold text-white cursor-pointer whitespace-nowrap"
+            className={`tactile-btn catch-btn-pulse z-20 flex items-center gap-1 rounded-full border border-white/25 bg-[#E13B33] px-2 py-0.5 sm:px-2.5 sm:py-1 font-display text-[9px] sm:text-[11px] font-bold text-white cursor-pointer whitespace-nowrap ${
+              position === 'top'
+                ? 'mt-0.5'
+                : 'mt-0.5 sm:absolute sm:top-full sm:mt-1.5'
+            }`}
           >
-            <Zap className="h-3 w-3 sm:h-3.5 sm:w-3.5 fill-[#FFD859] text-[#FFD859]" />
+            <Zap className="h-2.5 w-2.5 sm:h-3.5 sm:w-3.5 fill-[#FFD859] text-[#FFD859]" />
             Catch +2!
           </button>
         )}
@@ -2078,52 +2478,148 @@ function UnoGameShell() {
 
   const myHand = myPlayer?.hand ?? [];
   const isNarrowPhone = viewportWidth < 640;
-  const handCardWidth = isNarrowPhone ? 68 : 94;
-  const availableHandWidth = Math.min(920, Math.max(280, viewportWidth - (isNarrowPhone ? 24 : 80)));
-  const naturalGap = isNarrowPhone ? 4 : 6;
+  const isTinyPhone = viewportWidth < 390;
+  const handCardWidth = isTinyPhone ? 60 : isNarrowPhone ? 66 : 92;
+  const availableHandWidth = Math.min(940, Math.max(268, viewportWidth - (isNarrowPhone ? 20 : 64)));
+  const naturalGap = isNarrowPhone ? 3 : 6;
   const fitOverlap =
     myHand.length > 1
       ? Math.floor((availableHandWidth - handCardWidth) / (myHand.length - 1)) - handCardWidth
       : 0;
-  const minReadableOverlap = isNarrowPhone ? -42 : -40;
+  const minReadableOverlap = isTinyPhone ? -36 : isNarrowPhone ? -38 : -44;
   const cardOverlapPx = Math.max(minReadableOverlap, Math.min(naturalGap, fitOverlap));
   const handOverflows =
     myHand.length > 1 &&
     handCardWidth + (myHand.length - 1) * (handCardWidth + cardOverlapPx) > availableHandWidth;
+  const useF4tTurnInline = Boolean(f4tState.inFree4Talk && currentTurnPlayer?.f4tUserId);
+  const useF4tMyName = Boolean(f4tState.inFree4Talk && myPlayer?.f4tUserId);
 
   return (
     <div
-      className={`felt-table safe-table-pad relative flex h-full w-full flex-col justify-between overflow-hidden sm:px-5 sm:py-3 ${
+      className={`${isDarkTable ? 'dark-table text-[#F1F5F9]' : 'felt-table text-[#FFF9EE]'} safe-table-pad relative flex h-full w-full flex-col justify-between overflow-hidden sm:px-5 sm:py-3 ${
         gameState.feverActive ? 'fever-frame' : ''
       }`}
     >
-      {/* Top Compact HUD */}
-      <header className="relative z-20 flex w-full items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2 rounded-xl border-2 border-[#14161C] bg-[#0B342A]/95 px-2.5 py-1.5 shadow-[0_3px_0_rgba(0,0,0,0.4)]">
-          <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-[#14161C] bg-[#FFF9EE]"
-            title={`Active color: ${COLOR_LABELS[gameState.activeColor]}`}
+      {/* Top Simple Bar: Left Timer+Score Dropdown · Right Theme + Sound + Pause */}
+      <header className="relative z-30 flex w-full items-start justify-between gap-2">
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              setScoreBoardOpen((v) => !v);
+            }}
+            aria-expanded={scoreBoardOpen}
+            aria-label="Toggle scoreboard"
+            className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-bold tabular-nums cursor-pointer transition-colors ${mainSurfaceCls}`}
           >
-            <ColorShapeMark color={gameState.activeColor} size={15} />
-          </span>
-          <span className="hidden sm:inline font-display text-xs font-bold text-[#FFF9EE] whitespace-nowrap">
-            {COLOR_LABELS[gameState.activeColor]}
-          </span>
-          <span aria-hidden="true" className="hidden sm:inline text-[#FFF9EE]/35">·</span>
-          <span className="inline-flex items-center gap-1 text-xs font-bold tabular-nums whitespace-nowrap">
-            <Timer className={`h-3.5 w-3.5 ${gameState.feverActive ? 'text-[#FFD859]' : 'text-[#FFF9EE]/75'}`} />
-            <span className={gameState.feverActive ? 'text-[#FFD859]' : 'text-[#FFF9EE]'}>
-              {gameState.roundSecondsLeft}s
-            </span>
-          </span>
-          {gameState.feverActive && (
-            <span className="rounded bg-[#F4BE2A] px-1.5 py-0.5 font-display text-[10px] font-bold text-[#14161C] whitespace-nowrap">
-              ×2
-            </span>
+            <Clock className={`h-3.5 w-3.5 ${gameState.feverActive ? 'text-[#FFD859]' : 'text-[#FFD859]'}`} />
+            <span>{formatTableClock(matchElapsedSec)}</span>
+            <span className={`hidden sm:inline ${mainMutedCls}`}>· #{currentMatchNumber}</span>
+            {gameState.feverActive && (
+              <span className="rounded-full bg-[#F4BE2A] px-1.5 py-0.5 font-display text-[9px] font-bold leading-none text-[#14161C]">
+                ×2
+              </span>
+            )}
+            {scoreBoardOpen ? (
+              <ChevronUp className={`h-3.5 w-3.5 ${mainMutedCls}`} />
+            ) : (
+              <ChevronDown className={`h-3.5 w-3.5 ${mainMutedCls}`} />
+            )}
+          </button>
+
+          {scoreBoardOpen && (
+            <>
+              <button
+                type="button"
+                aria-label="Close scoreboard"
+                onClick={() => setScoreBoardOpen(false)}
+                className="fixed inset-0 z-20 cursor-default bg-transparent"
+              />
+              <div
+                className={`absolute left-0 top-11 z-40 w-[216px] rounded-2xl p-2 shadow-xl backdrop-blur-md ${
+                  isDarkTable
+                    ? 'border border-white/12 bg-[#232A37]/96 text-[#F1F5F9]'
+                    : 'border border-white/15 bg-[#06261F]/95 text-[#FFF9EE]'
+                }`}
+              >
+                <div className={`mb-1.5 flex items-center justify-between gap-2 px-1 text-[10px] font-bold uppercase tracking-wider ${mainMutedCls}`}>
+                  <span>Match #{currentMatchNumber}</span>
+                  <span>{gameState.roundSecondsLeft}s left</span>
+                </div>
+                {mainSeriesSummary.totalMatches > 0 && mainSeriesSummary.leaders.length > 0 && (
+                  <div className="mb-1.5 flex items-center gap-1.5 rounded-xl border border-[#F4BE2A]/30 bg-[#F4BE2A]/12 px-2 py-1 text-[10px] font-bold text-[#FFD859]">
+                    <Crown className="h-3 w-3 shrink-0 fill-[#F4BE2A] text-[#FFD859]" />
+                    <span className="truncate">
+                      1st: {mainSeriesSummary.leaders.map((p) => p.name).join(' & ')} ({mainSeriesSummary.topWins}W/{mainSeriesSummary.totalMatches})
+                    </span>
+                  </div>
+                )}
+                <div className="flex flex-col gap-1">
+                  {scoreboardRows.map(({ player, rank, stat, isTurn }) => {
+                    const wins = stat?.wins ?? 0;
+                    const losses = stat?.losses ?? 0;
+                    const isUno = rank === null && player.hand.length === 1;
+                    return (
+                      <div
+                        key={player.id}
+                        className={`flex items-center justify-between gap-2 rounded-xl px-2 py-1 text-[11px] font-bold ${
+                          isTurn ? 'bg-white/12' : ''
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {rank !== null ? (
+                            <span className="shrink-0 rounded-full bg-[#F4BE2A] px-1.5 py-0.5 text-[9px] leading-none text-[#14161C]">
+                              {formatOrdinalRank(rank)}
+                            </span>
+                          ) : (
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: player.avatarColor }}
+                            />
+                          )}
+                          <span className="truncate">{player.name}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5 tabular-nums text-[10px]">
+                          <span className={isUno ? 'text-[#FF958F]' : mainMutedCls}>
+                            {rank !== null ? 'OUT' : isUno ? 'UNO!' : `${player.hand.length}c`}
+                          </span>
+                          <span className="text-[#4ADE80]">{wins}W</span>
+                          <span className="text-[#FF958F]">{losses}L</span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
           )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {gameState.phase === 'gameover' && roundSummary && gameOverDismissedMatchId === gameState.matchId && (
+            <button
+              type="button"
+              onClick={() => setGameOverDismissedMatchId(null)}
+              className="flex h-9 items-center justify-center gap-1 rounded-full border border-[#14161C]/40 bg-[#F4BE2A] px-3 font-display text-xs font-bold text-[#14161C] shadow-sm cursor-pointer hover:bg-[#FFD24A]"
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              Results
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              toggleTableTheme();
+            }}
+            aria-label={isDarkTable ? 'Switch to felt table' : 'Switch to dark mode'}
+            title={isDarkTable ? 'Green felt mode' : 'Soft dark mode'}
+            tabIndex={-1}
+            className={`flex h-9 w-9 items-center justify-center rounded-full cursor-pointer transition-colors ${mainIconBtnCls}`}
+          >
+            {isDarkTable ? <Sun className="h-4 w-4 text-[#FFD859]" /> : <Moon className="h-4 w-4" />}
+          </button>
           <button
             type="button"
             onClick={(e) => {
@@ -2132,8 +2628,10 @@ function UnoGameShell() {
             }}
             aria-label={progress.muted ? 'Unmute audio' : 'Mute audio'}
             tabIndex={-1}
-            className={`tactile-btn flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer ${
-              progress.muted ? 'bg-[#E13B33] text-white' : 'bg-[#FFF9EE] text-[#14161C] hover:bg-[#FFE9B0]'
+            className={`flex h-9 w-9 items-center justify-center rounded-full cursor-pointer transition-colors ${
+              progress.muted
+                ? 'border border-white/15 bg-[#E13B33] text-white'
+                : mainIconBtnCls
             }`}
           >
             {progress.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
@@ -2146,7 +2644,7 @@ function UnoGameShell() {
             }}
             aria-label="Pause game"
             tabIndex={-1}
-            className="tactile-btn flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#14161C] bg-[#FFF9EE] text-[#14161C] shadow-[0_3px_0_#14161C] cursor-pointer hover:bg-[#FFE9B0]"
+            className={`flex h-9 w-9 items-center justify-center rounded-full cursor-pointer transition-colors ${mainIconBtnCls}`}
           >
             <Pause className="h-4 w-4" />
           </button>
@@ -2154,192 +2652,240 @@ function UnoGameShell() {
       </header>
 
       {/* Mobile Opponent Row (< sm) */}
-      <div className="relative z-10 mt-1 flex sm:hidden items-start justify-center gap-1.5 px-0.5">
+      <div className="relative z-10 mt-1.5 flex sm:hidden items-start justify-center gap-1.5 px-0.5">
         {seats.left && renderOpponentSeat(seats.left, 'left')}
         {seats.top && renderOpponentSeat(seats.top, 'top')}
         {seats.right && renderOpponentSeat(seats.right, 'right')}
       </div>
 
       {/* Desktop Top Opponent Seat (>= sm) */}
-      <div className="ls-top-seat relative z-10 mt-1 hidden sm:flex min-h-[68px] lg:min-h-[94px] items-center justify-center">
+      <div className="ls-top-seat relative z-10 mt-1 hidden sm:flex min-h-[76px] lg:min-h-[96px] items-center justify-center">
         {renderOpponentSeat(seats.top, 'top')}
       </div>
 
-      {/* Middle Arena */}
-      <div className="relative z-10 flex flex-1 items-center justify-center sm:justify-between gap-1 sm:gap-4 px-0.5 sm:px-4">
-        <div className="hidden sm:flex w-[124px] lg:w-[148px] shrink-0 items-center justify-center">
+      {/* Middle Arena (tight balanced width so side seats stay close to center piles) */}
+      <div className="relative z-10 mx-auto flex w-full max-w-[820px] flex-1 items-center justify-center sm:justify-between gap-2 sm:gap-5 px-1 sm:px-3">
+        <div className="hidden sm:flex w-[160px] md:w-[180px] shrink-0 items-center justify-center">
           {renderOpponentSeat(seats.left, 'left')}
         </div>
 
-        <div className="relative flex flex-col items-center justify-center">
+        <div className="relative mx-auto flex flex-col items-center justify-center gap-2 sm:gap-2.5">
+          {/* Outer Active Suit Ring (generous margin so labels stay clearly inside!) */}
           <div
-            className={`ls-ring pointer-events-none absolute h-[186px] w-[186px] sm:h-[252px] sm:w-[252px] rounded-full border-[3px] border-dashed transition-colors duration-300 ${
+            className={`ls-ring pointer-events-none absolute h-[212px] w-[212px] sm:h-[272px] sm:w-[272px] rounded-full border-[2.5px] border-dashed transition-colors duration-300 ${
               gameState.direction === 1 ? 'ring-cw' : 'ring-ccw'
             }`}
-            style={{ borderColor: `${activeSuitPal.main}99` }}
+            style={{ borderColor: `${activeSuitPal.main}88` }}
             aria-hidden="true"
           />
           <div
-            className="ls-spot pointer-events-none absolute h-[152px] w-[152px] sm:h-[212px] sm:w-[212px] rounded-full opacity-25 transition-colors duration-300"
+            className="ls-spot pointer-events-none absolute h-[170px] w-[170px] sm:h-[218px] sm:w-[218px] rounded-full opacity-20 transition-colors duration-300"
             style={{ backgroundColor: activeSuitPal.main }}
             aria-hidden="true"
           />
 
-          <div className="ls-tight-gap relative mb-2 inline-flex items-center gap-1 rounded-lg border border-[#14161C]/60 bg-[#072821]/85 px-2.5 py-0.5 text-[10px] font-bold text-[#FFF9EE]/90">
+          {/* Compact Direction + Turn Pill */}
+          <div className={`ls-tight-gap relative inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[10px] sm:text-[11px] font-bold ${mainSurfaceCls}`}>
             {gameState.direction === 1 ? (
-              <RotateCw className="h-3 w-3 text-[#FFD859]" />
+              <RotateCw className="h-3 w-3 shrink-0 text-[#FFD859]" />
             ) : (
-              <RotateCcw className="h-3 w-3 text-[#FFD859]" />
+              <RotateCcw className="h-3 w-3 shrink-0 text-[#FFD859]" />
             )}
-            <span>{gameState.direction === 1 ? 'Clockwise' : 'Counter'}</span>
-          </div>
-
-          <div className="relative flex items-center gap-3.5 sm:gap-6">
-            <button
-              type="button"
-              onClick={handleDrawTap}
-              disabled={!isMyTurn}
-              aria-label={gameState.drawnCardId ? 'Pass turn and keep drawn card' : 'Draw a card'}
-              className={`tactile-btn ls-pile relative h-[108px] w-[75px] sm:h-[138px] sm:w-[96px] rounded-[11px] cursor-pointer disabled:cursor-default disabled:opacity-85 ${
-                needDrawHint ? 'draw-hint' : 'shadow-[0_6px_0_rgba(0,0,0,0.45)]'
-              }`}
-            >
-              <span
-                className="pointer-events-none absolute -bottom-1.5 -right-1.5 inset-0 rounded-[12px] border-2 border-[#14161C] bg-[#2D2F3B]"
-                aria-hidden="true"
-              />
-              <UnoCardSvg faceDown className="relative" />
-              <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 rounded-md border-2 border-[#14161C] bg-[#FFF9EE] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#14161C] whitespace-nowrap">
-                {gameState.drawnCardId ? 'PASS' : 'DECK'}
-              </span>
-            </button>
-
-            <div
-              key={discardPopKey}
-              className="discard-pop ls-pile relative h-[108px] w-[75px] sm:h-[138px] sm:w-[96px] drop-shadow-[0_10px_18px_rgba(0,0,0,0.48)]"
-              style={{ '--disc-rot': `${((gameState.turnNumber % 5) - 2) * 3}deg` } as React.CSSProperties}
-              aria-label={`Discard pile: ${topDiscard.color} ${topDiscard.value}`}
-            >
-              <UnoCardSvg
-                card={topDiscard}
-                chosenColor={topDiscard.color === 'wild' ? gameState.activeColor : undefined}
-              />
-            </div>
-          </div>
-
-          <div className="ls-tight-gap relative mt-4 flex items-center justify-center font-f4t text-[13px] leading-[18px] font-bold text-[#FFF9EE]">
             {isMyTurn ? (
-              <span className="text-[#FFD859]">
+              <span className="text-[#FFD859] whitespace-nowrap">
                 {gameState.drawnCardId
-                  ? 'Play drawn card or tap PASS'
+                  ? 'Play drawn or PASS'
                   : needDrawHint
-                  ? 'No match — tap Deck to draw!'
-                  : 'Your Turn'}
+                  ? 'Tap Deck to draw'
+                  : 'Your turn'}
               </span>
-            ) : (
-              <span className="inline-flex h-[18px] items-center justify-center gap-0 text-[#FFF9EE]">
+            ) : useF4tTurnInline ? (
+              <span className="inline-flex h-[16px] items-center gap-0">
                 <F4TName
                   f4tUserId={currentTurnPlayer?.f4tUserId}
                   inFree4Talk={f4tState.inFree4Talk}
                   fallbackName={currentTurnPlayer?.name ?? 'Player'}
-                  className="h-[18px] w-[86px] text-[13px] font-bold text-[#FFF9EE]"
+                  className="h-[16px] w-[72px] text-[10px] font-bold text-[#FFF9EE]"
                   color="#FFF9EE"
-                  fontSize="13px"
+                  fontSize="10px"
                   fontWeight="700"
-                  lineHeight="18px"
+                  lineHeight="16px"
                   textAlign="right"
-                  fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
                 />
-                <span className="inline-flex h-[18px] items-center leading-[18px] whitespace-nowrap">
-                  &apos;s turn
-                </span>
+                <span className="whitespace-nowrap">&apos;s turn</span>
+              </span>
+            ) : (
+              <span className="whitespace-nowrap">
+                {currentTurnPlayer?.name ?? 'Player'}&apos;s turn
               </span>
             )}
           </div>
+
+          {/* Aligned Piles with Clean Pill Labels Underneath (never clipped by the ring) */}
+          <div className="relative flex items-start gap-3.5 sm:gap-6">
+            <div className="flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleDrawTap}
+                disabled={!isMyTurn}
+                aria-label={gameState.drawnCardId ? 'Pass turn and keep drawn card' : 'Draw a card'}
+                className={`tactile-btn ls-pile relative h-[94px] w-[66px] min-[390px]:h-[100px] min-[390px]:w-[70px] sm:h-[132px] sm:w-[92px] rounded-[12px] cursor-pointer disabled:cursor-default disabled:opacity-85 ${
+                  needDrawHint ? 'draw-hint' : 'shadow-[0_8px_18px_rgba(0,0,0,0.42)]'
+                }`}
+              >
+                <span
+                  className="pointer-events-none absolute -bottom-1 -right-1 inset-0 rounded-[12px] border border-black/60 bg-[#2D323E]"
+                  aria-hidden="true"
+                />
+                <UnoCardSvg faceDown className="relative" />
+              </button>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums leading-none whitespace-nowrap ${
+                  gameState.drawnCardId
+                    ? 'bg-[#F4BE2A] text-[#14161C]'
+                    : `${mainLabelChipCls} ${mainMutedCls}`
+                }`}
+              >
+                {gameState.drawnCardId ? 'PASS' : `${gameState.drawPile.length} left`}
+              </span>
+            </div>
+
+            <div className="flex flex-col items-center gap-1.5">
+              <div
+                key={discardPopKey}
+                className="discard-pop ls-pile relative h-[94px] w-[66px] min-[390px]:h-[100px] min-[390px]:w-[70px] sm:h-[132px] sm:w-[92px] drop-shadow-[0_10px_20px_rgba(0,0,0,0.46)]"
+                style={{ '--disc-rot': `${((gameState.turnNumber % 5) - 2) * 2.5}deg` } as React.CSSProperties}
+                aria-label={`Discard pile: ${topDiscard.color} ${topDiscard.value}`}
+              >
+                <UnoCardSvg
+                  card={topDiscard}
+                  chosenColor={topDiscard.color === 'wild' ? gameState.activeColor : undefined}
+                />
+              </div>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold leading-none whitespace-nowrap ${mainLabelChipCls}`}
+              >
+                <ColorShapeMark color={gameState.activeColor} size={11} />
+                <span style={{ color: activeSuitLabelColor }}>
+                  {COLOR_LABELS[gameState.activeColor]}
+                </span>
+              </span>
+            </div>
+          </div>
         </div>
 
-        <div className="hidden sm:flex w-[124px] lg:w-[148px] shrink-0 items-center justify-center">
+        <div className="hidden sm:flex w-[160px] md:w-[180px] shrink-0 items-center justify-center">
           {renderOpponentSeat(seats.right, 'right')}
         </div>
       </div>
 
-      {/* Bottom Player Dock (or clean Spectator bar when watching a room match) */}
-      {isSpectator ? (
-        <div className="relative z-20 flex flex-col items-center gap-1.5 pb-3 pt-2">
-          <div className="font-f4t flex items-center gap-1 rounded-xl border-2 border-[#FFD859]/80 bg-[#072821]/95 px-4 py-2.5 text-[13px] leading-[18px] font-bold text-[#FFF9EE] shadow-[0_4px_0_rgba(0,0,0,0.4)]">
-            <Eye className="h-4 w-4 shrink-0 text-[#FFD859]" />
-            <span className="inline-flex h-[18px] items-center leading-[18px] whitespace-nowrap">
-              Spectating ·
-            </span>
-            <span className="inline-flex h-[18px] items-center gap-0 text-[#FFD859]">
-              <F4TName
-                f4tUserId={currentTurnPlayer?.f4tUserId}
-                inFree4Talk={f4tState.inFree4Talk}
-                fallbackName={currentTurnPlayer?.name ?? 'Player'}
-                className="h-[18px] w-[84px] text-[13px] font-bold text-[#FFD859]"
-                color="#FFD859"
-                fontSize="13px"
-                fontWeight="700"
-                lineHeight="18px"
-                textAlign="right"
-                fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
-              />
-              <span className="inline-flex h-[18px] items-center leading-[18px] whitespace-nowrap">
-                &apos;s turn
-              </span>
-            </span>
+      {/* Bottom Player Dock (or Winner / Spectator bar when watching) */}
+      {isWatchingOnly ? (
+        <div className="relative z-20 flex flex-wrap items-center justify-center gap-2 pb-3 pt-2">
+          <div className={`font-f4t flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12px] sm:text-[13px] leading-[18px] font-bold shadow-sm ${mainSurfaceCls}`}>
+            {isMyFinished && myFinishRank !== null ? (
+              <>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#F4BE2A] px-2 py-0.5 text-[10px] font-bold text-[#14161C]">
+                  {myFinishRank === 1 && <Trophy className="h-3 w-3" />}
+                  {formatOrdinalRank(myFinishRank)}
+                </span>
+                <span className="inline-flex h-[18px] items-center leading-[18px] text-[#FFD859] whitespace-nowrap">
+                  {gameState.phase === 'gameover' ? 'Round over' : 'Watching others…'}
+                </span>
+              </>
+            ) : (
+              <>
+                <Eye className="h-4 w-4 shrink-0 text-[#FFD859]" />
+                <span className="inline-flex h-[18px] items-center leading-[18px] whitespace-nowrap">
+                  Spectating ·
+                </span>
+                <span className="inline-flex h-[18px] items-center gap-0 text-[#FFD859]">
+                  {useF4tTurnInline ? (
+                    <F4TName
+                      f4tUserId={currentTurnPlayer?.f4tUserId}
+                      inFree4Talk={f4tState.inFree4Talk}
+                      fallbackName={currentTurnPlayer?.name ?? 'Player'}
+                      className="h-[18px] w-[84px] text-[13px] font-bold text-[#FFD859]"
+                      color="#FFD859"
+                      fontSize="13px"
+                      fontWeight="700"
+                      lineHeight="18px"
+                      textAlign="right"
+                    />
+                  ) : (
+                    <span>{currentTurnPlayer?.name ?? 'Player'}</span>
+                  )}
+                  <span className="inline-flex h-[18px] items-center leading-[18px] whitespace-nowrap">
+                    &apos;s turn
+                  </span>
+                </span>
+              </>
+            )}
           </div>
+          <button
+            type="button"
+            onClick={goToTitle}
+            className="tactile-btn inline-flex items-center gap-1 rounded-full border border-[#14161C]/30 bg-[#EFE3CA] px-3.5 py-2 font-display text-xs font-bold text-[#14161C] shadow-sm cursor-pointer hover:bg-[#E5D4B3]"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Leave
+          </button>
         </div>
       ) : (
-        <div className="relative z-20 flex flex-col items-center gap-1.5 pb-1">
-          <div className="flex w-full max-w-[780px] items-center justify-between gap-2 px-1">
-            <div className="font-f4t flex items-center gap-1.5 text-[12px] leading-[18px] font-bold text-[#FFF9EE]">
-              <span className="inline-flex h-[18px] items-center leading-[18px] tabular-nums whitespace-nowrap">
-                {myHand.length} cards
+        <div className="relative z-20 flex flex-col items-center gap-1 pb-1.5 sm:pb-2">
+          <div className="flex w-full max-w-[820px] items-center justify-between gap-2 px-2">
+            <div className="font-f4t flex items-center gap-2 text-[12px] leading-[18px] font-bold">
+              {isMyTurn && (
+                <span className="relative flex h-2.5 w-2.5 shrink-0">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#F4BE2A] opacity-65" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#F4BE2A]" />
+                </span>
+              )}
+              <span className={isMyTurn ? 'text-[#FFD859] whitespace-nowrap' : `${mainMutedCls} whitespace-nowrap`}>
+                {isMyTurn ? 'Your turn' : 'Waiting'}
               </span>
-              <span aria-hidden="true" className="inline-flex h-[18px] items-center leading-[18px] opacity-40">
-                ·
+              <span aria-hidden="true" className={mainMutedCls}>·</span>
+              <span className={`tabular-nums whitespace-nowrap ${mainMutedCls}`}>
+                {myHand.length} {myHand.length === 1 ? 'card' : 'cards'}
               </span>
-              <F4TName
-                f4tUserId={myPlayer?.f4tUserId}
-                inFree4Talk={f4tState.inFree4Talk}
-                fallbackName={myPlayer?.name ?? 'You'}
-                className="h-[18px] w-[96px] text-[12px] font-bold text-[#FFF9EE]"
-                color="#FFF9EE"
-                fontSize="12px"
-                fontWeight="700"
-                lineHeight="18px"
-                textAlign="left"
-                fontFamily="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"
-              />
+              {useF4tMyName && (
+                <F4TName
+                  f4tUserId={myPlayer?.f4tUserId}
+                  inFree4Talk={f4tState.inFree4Talk}
+                  fallbackName={myPlayer?.name ?? 'You'}
+                  className="hidden sm:inline-block h-[18px] w-[84px] text-[12px] font-bold text-[#FFF9EE]/80"
+                  color="#FFF9EE"
+                  fontSize="12px"
+                  fontWeight="700"
+                  lineHeight="18px"
+                  textAlign="left"
+                />
+              )}
+              {myPlayer && activeSeriesStats[myPlayer.id] &&
+                (activeSeriesStats[myPlayer.id].wins > 0 || activeSeriesStats[myPlayer.id].losses > 0) && (
+                  <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#FFD859] whitespace-nowrap ${isDarkTable ? 'bg-[#2B3342]' : 'bg-black/30'}`}>
+                    {activeSeriesStats[myPlayer.id].wins}W·{activeSeriesStats[myPlayer.id].losses}L
+                  </span>
+                )}
               {myPlayer?.unoCalled && myHand.length <= 2 && (
-                <span className="rounded bg-[#E13B33] px-1.5 py-0.5 font-display text-[10px] text-white whitespace-nowrap">
+                <span className="rounded-full bg-[#E13B33] px-2 py-0.5 font-display text-[10px] text-white whitespace-nowrap">
                   UNO SAFE
                 </span>
               )}
             </div>
 
             <div className="flex items-center gap-2">
-              {catchableOpponents.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => handleCatchTap(catchableOpponents[0].id)}
-                  className="tactile-btn uno-ready-pulse flex min-h-[40px] items-center gap-1 rounded-xl border-[3px] border-[#14161C] bg-[#1E6FD9] px-3 py-1.5 font-display text-xs sm:text-sm font-bold text-white shadow-[0_4px_0_#14161C] cursor-pointer whitespace-nowrap"
-                >
-                  <Zap className="h-4 w-4 fill-[#FFD859] text-[#FFD859]" />
-                  <span>Catch +2!</span>
-                </button>
-              )}
-
               <button
                 type="button"
                 onClick={handleUnoTap}
                 disabled={!canCallUno}
                 aria-label="Shout UNO"
-                className={`tactile-btn min-h-[40px] rounded-xl border-[3px] border-[#14161C] px-4 py-1.5 font-display text-sm sm:text-base font-bold tracking-wide cursor-pointer transition-all disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap ${
+                className={`tactile-btn min-h-[36px] rounded-full px-4 py-1 font-display text-xs sm:text-sm font-bold tracking-wide cursor-pointer transition-all disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap ${
                   canCallUno
-                    ? 'uno-ready-pulse bg-[#E13B33] text-[#FFD859] shadow-[0_4px_0_#7A1914]'
-                    : 'bg-[#10473A] text-[#FFF9EE]/70 shadow-[0_3px_0_#0A2922]'
+                    ? 'uno-ready-pulse bg-[#E13B33] text-[#FFD859] shadow-md'
+                    : isDarkTable
+                    ? 'border border-white/12 bg-[#2B3342] text-white/70'
+                    : 'border border-white/12 bg-black/30 text-white/75'
                 }`}
               >
                 UNO!
@@ -2350,10 +2896,10 @@ function UnoGameShell() {
           <div className="relative w-full max-w-[980px]">
             <div
               aria-hidden="true"
-              className="hand-table-shadow pointer-events-none absolute inset-x-2 sm:inset-x-4 bottom-0 h-24 sm:h-32"
+              className="hand-table-shadow pointer-events-none absolute inset-x-2 sm:inset-x-4 bottom-0 h-20 sm:h-28"
             />
             <div
-              className={`ls-hand-wrap hand-scroll relative z-10 no-scrollbar flex w-full items-end overflow-x-auto px-3 sm:px-5 pb-3 pt-9 sm:pt-10 ${
+              className={`ls-hand-wrap hand-scroll relative z-10 no-scrollbar flex w-full items-end overflow-x-auto px-3 sm:px-5 pb-4 sm:pb-5 pt-6 sm:pt-8 ${
                 handOverflows ? 'justify-start' : 'justify-center'
               }`}
             >
@@ -2361,13 +2907,14 @@ function UnoGameShell() {
               {myHand.map((card, idx) => {
                 const playable = playableSet.has(card.id);
                 const center = (myHand.length - 1) / 2;
-                const angle = Math.max(
-                  -10,
-                  Math.min(10, (idx - center) * (isNarrowPhone ? 1.5 : myHand.length > 9 ? 1.5 : 2.35))
+                const tiltStep = myHand.length >= 12 ? 0.6 : myHand.length >= 8 ? 1.15 : isNarrowPhone ? 1.4 : 2.0;
+                const angle = Math.max(-8, Math.min(8, (idx - center) * tiltStep));
+                const maxDrop = myHand.length >= 12 ? 4 : myHand.length >= 8 ? 7 : 10;
+                const arcDrop = Math.min(
+                  maxDrop,
+                  Math.pow(Math.abs(idx - center), 1.15) * (isNarrowPhone ? 0.65 : 0.95)
                 );
-                const arcDrop =
-                  Math.pow(Math.abs(idx - center), 1.3) * (isNarrowPhone ? 1.1 : myHand.length > 8 ? 1.4 : 2.1);
-                const liftY = playable ? arcDrop - (isNarrowPhone ? 14 : 18) : arcDrop + 2;
+                const liftY = playable ? arcDrop - (isNarrowPhone ? 12 : 16) : arcDrop;
                 const suitLabel = `${card.color === 'wild' ? 'Wild' : COLOR_LABELS[card.color]} ${card.value}`;
 
                 return (
@@ -2385,7 +2932,7 @@ function UnoGameShell() {
                         '--card-y': `${liftY.toFixed(1)}px`,
                       } as React.CSSProperties
                     }
-                    className={`ls-hand-card hand-card relative h-[98px] w-[68px] sm:h-[136px] sm:w-[94px] shrink-0 rounded-[13px] focus-visible:outline-none ${
+                    className={`ls-hand-card hand-card relative h-[86px] w-[60px] min-[390px]:h-[94px] min-[390px]:w-[66px] sm:h-[128px] sm:w-[90px] shrink-0 rounded-[12px] sm:rounded-[13px] focus-visible:outline-none ${
                       playable
                         ? 'hand-card-playable cursor-pointer'
                         : 'hand-card-muted cursor-not-allowed'
@@ -2401,11 +2948,39 @@ function UnoGameShell() {
         </div>
       )}
 
+      {/* Floating Live Emoji Reactions sent by spectators */}
+      {reactions.length > 0 && (
+        <div className="pointer-events-none fixed inset-0 z-30 overflow-hidden" aria-hidden="true">
+          {reactions.map((r) => (
+            <div
+              key={r.id}
+              className="emoji-float absolute bottom-24 flex flex-col items-center gap-0.5"
+              style={
+                {
+                  left: `${r.leftPct}%`,
+                  '--ex': `${r.driftPx}px`,
+                } as React.CSSProperties
+              }
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#14161C] bg-[#FFF9EE]/95 text-xl shadow-[0_3px_0_rgba(0,0,0,0.35)]">
+                {r.emoji}
+              </span>
+              {r.senderName && (
+                <span className="max-w-[72px] truncate rounded-full border border-[#14161C]/70 bg-[#072821]/90 px-1.5 py-px text-[9px] font-bold text-[#FFD859]">
+                  {r.senderName}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
       <TableFxLayer
         flyingCards={flyingCards}
-        eventBanner={gameState.lastEvent}
+        eventBanner={isGameOver ? null : gameState.lastEvent}
         confettiBurstKey={confettiBurstKey}
         inFree4Talk={f4tState.inFree4Talk}
+        bannerTopClassName="top-[24%] sm:top-[20%]"
       />
 
       {pendingWildCard && (
@@ -2425,11 +3000,12 @@ function UnoGameShell() {
           onBackToLobby={handleReturnToLobby}
         />
       )}
-      {gameState.phase === 'gameover' && roundSummary && (
+      {gameState.phase === 'gameover' && roundSummary && gameOverDismissedMatchId !== gameState.matchId && (
         <GameOverModal
           summary={roundSummary}
           onPlayAgain={handlePlayAgain}
           onTitle={goToTitle}
+          onClose={() => setGameOverDismissedMatchId(gameState.matchId)}
           isRoomMatch={gameState.mode === 'room'}
           isOwner={isOnlineRoom ? isOnlineHost : isF4tHost}
           inFree4Talk={f4tState.inFree4Talk}

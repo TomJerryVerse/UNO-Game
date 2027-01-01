@@ -198,3 +198,50 @@ test('applyMatchOutcome awards badges, streak, stars, and never mutates title de
   assert.ok(realOut.progress.unlockedBadges.includes('quick_catch'));
   assert.equal(getRankTitle(realOut.progress.totalWins), 'Color Matcher');
 });
+
+test('3-player match continues after first winner, skips finished player, and tracks series W/L', () => {
+  const seeds = createSoloSeeds(3);
+  let state = createInitialMatch(seeds, { rng: makeRng(77), nowMs: 1000 });
+  const c1: Card = { id: 'p1-win', color: state.activeColor, value: '5' };
+  const c2: Card = { id: 'p2-win', color: state.activeColor, value: '7' };
+  const c3: Card = { id: 'p3-stay', color: state.activeColor, value: '9' };
+  state.players[0].hand = [c1];
+  state.players[1].hand = [c2];
+  state.players[2].hand = [c3, { id: 'p3-extra', color: 'red', value: '1' }];
+
+  // Player 0 finishes 1st — match must KEEP PLAYING!
+  const firstFinish = playCard(state, seeds[0].id, c1.id, undefined, makeRng(78), 15_000);
+  assert.equal(firstFinish.ok, true);
+  assert.equal(firstFinish.effect, 'finish');
+  assert.equal(firstFinish.state.phase, 'playing');
+  assert.deepEqual(firstFinish.state.finishedOrder, [seeds[0].id]);
+  assert.equal(firstFinish.state.finishTimesSec?.[seeds[0].id], 14);
+  assert.equal(firstFinish.state.currentPlayerIndex, 1);
+
+  // Player 1 finishes 2nd — only 1 active player remains, so match ENDS now!
+  const matchEnd = playCard(firstFinish.state, seeds[1].id, c2.id, undefined, makeRng(79), 31_000);
+  assert.equal(matchEnd.ok, true);
+  assert.equal(matchEnd.effect, 'win');
+  assert.equal(matchEnd.state.phase, 'gameover');
+  assert.equal(matchEnd.state.winnerId, seeds[0].id);
+  assert.deepEqual(matchEnd.state.finishedOrder, [seeds[0].id, seeds[1].id]);
+  assert.deepEqual(matchEnd.state.seriesStats?.[seeds[0].id], { wins: 1, losses: 0 });
+  assert.deepEqual(matchEnd.state.seriesStats?.[seeds[1].id], { wins: 0, losses: 1 });
+  assert.deepEqual(matchEnd.state.seriesStats?.[seeds[2].id], { wins: 0, losses: 1 });
+
+  // Rematch carries seriesStats forward and accumulates!
+  const rematch = createInitialMatch(seeds, {
+    rng: makeRng(80),
+    nowMs: 40_000,
+    seriesStats: matchEnd.state.seriesStats,
+  });
+  rematch.players[0].hand = [{ id: 'r1', color: rematch.activeColor, value: '2' }];
+  rematch.players[1].hand = [{ id: 'r2', color: rematch.activeColor, value: '3' }];
+  rematch.players[2].hand = [{ id: 'r3', color: 'blue', value: '4' }, { id: 'r4', color: 'red', value: '8' }];
+  const rFinish = playCard(rematch, seeds[0].id, 'r1', undefined, makeRng(81), 50_000);
+  const rEnd = playCard(rFinish.state, seeds[1].id, 'r2', undefined, makeRng(82), 60_000);
+  assert.deepEqual(rEnd.state.seriesStats?.[seeds[0].id], { wins: 2, losses: 0 });
+  assert.deepEqual(rEnd.state.seriesStats?.[seeds[1].id], { wins: 0, losses: 2 });
+  assert.deepEqual(rEnd.state.seriesStats?.[seeds[2].id], { wins: 0, losses: 2 });
+});
+

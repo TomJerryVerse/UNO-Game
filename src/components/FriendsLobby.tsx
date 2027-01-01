@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { PlayerCount } from '../game/types';
+import type { PlayerCount, SeriesPlayerStat } from '../game/types';
 import type { OnlinePlayer } from '../firebase/roomService';
 import { UNO_SEAT_ROLES } from '../free4talk/sdk';
 import { ColorShapeMark } from './UnoCardSvg';
@@ -35,6 +35,7 @@ interface FriendsLobbyProps {
   fillWithBots: boolean;
   inFree4Talk: boolean;
   muted?: boolean;
+  seriesStats?: Record<string, SeriesPlayerStat>;
   onSelectSeat: (seatIndex: number | null) => void;
   onKickPlayer?: (playerId: string) => void;
   onStartMatch: () => void;
@@ -93,6 +94,7 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
   fillWithBots,
   inFree4Talk,
   muted = false,
+  seriesStats,
   onSelectSeat,
   onKickPlayer,
   onStartMatch,
@@ -120,6 +122,21 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
   const ownerF4tUserId = ownerPlayer?.f4tUserId;
   const activeRoles = UNO_SEAT_ROLES.slice(0, maxPlayers);
   const canOwnerStart = isHost && (seatedPlayers.length >= 2 || (fillWithBots && maxPlayers >= 2));
+
+  const totalSeriesMatches = seriesStats
+    ? Object.values(seriesStats).reduce((sum, s) => sum + (s?.wins ?? 0), 0)
+    : 0;
+  let seriesTopWins = 0;
+  if (seriesStats) {
+    for (const p of players) {
+      const w = seriesStats[p.id]?.wins ?? 0;
+      if (w > seriesTopWins) seriesTopWins = w;
+    }
+  }
+  const seriesLeaders =
+    totalSeriesMatches > 0 && seriesTopWins > 0
+      ? players.filter((p) => (seriesStats?.[p.id]?.wins ?? 0) === seriesTopWins)
+      : [];
 
   const handleShare = () => {
     const shareUrl = `${window.location.origin}${window.location.pathname}`;
@@ -261,6 +278,23 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
           </div>
         </div>
 
+        {/* Continuous Series Tally Strip (shown between rematches) */}
+        {totalSeriesMatches > 0 && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#F4BE2A]/55 bg-[#2A2611]/85 px-3 py-1.5 text-[11px] font-bold text-[#FFD859]">
+            <span className="inline-flex items-center gap-1.5">
+              <Crown className="h-3.5 w-3.5 shrink-0 fill-[#F4BE2A] text-[#FFD859]" />
+              {seriesLeaders.length === 1
+                ? `1st: ${seriesLeaders[0].name} (${seriesTopWins}W)`
+                : seriesLeaders.length > 1
+                ? `Tie: ${seriesLeaders.map((p) => p.name).join(' & ')} (${seriesTopWins}W)`
+                : 'Series in progress'}
+            </span>
+            <span className="rounded bg-[#072821] px-2 py-0.5 text-[10px] tabular-nums text-[#FFF9EE]">
+              {totalSeriesMatches === 1 ? '1 Match played' : `${totalSeriesMatches} Matches played`}
+            </span>
+          </div>
+        )}
+
         {/* Official Free4Talk Profile Strip (read-only — zero manual username input) */}
         {inFree4Talk && myF4tUserId && (
           <div className="mt-3 flex items-center gap-2.5 rounded-xl border-2 border-[#14161C] bg-[#072821] px-2.5 py-2">
@@ -375,8 +409,14 @@ export const FriendsLobby: React.FC<FriendsLobbyProps> = ({
                             <Crown className="h-3.5 w-3.5 shrink-0 fill-[#FFD859] text-[#FFD859]" />
                           )}
                         </div>
-                        <div className="text-[10px] font-semibold text-[#FFF9EE]/65">
-                          {isMe ? (isSeatOwner ? 'You · Owner' : 'You') : isSeatOwner ? 'Owner' : 'Ready'}
+                        <div className="flex items-center justify-between gap-1 text-[10px] font-semibold text-[#FFF9EE]/65">
+                          <span>{isMe ? (isSeatOwner ? 'You · Owner' : 'You') : isSeatOwner ? 'Owner' : 'Ready'}</span>
+                          {seriesStats?.[occupant.id] &&
+                            (seriesStats[occupant.id].wins > 0 || seriesStats[occupant.id].losses > 0) && (
+                              <span className="tabular-nums font-bold text-[#FFD859]">
+                                {seriesStats[occupant.id].wins}W·{seriesStats[occupant.id].losses}L
+                              </span>
+                            )}
                         </div>
                       </div>
                     </div>

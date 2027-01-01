@@ -5,7 +5,7 @@ import type {
   ProgressData,
   RoundSummary,
 } from './types';
-import { calculateHandPoints, getModeKey } from './rules';
+import { calculateHandPoints, getModeKey, getPlayerFinishRank, getSeriesSummary } from './rules';
 
 export const PROGRESS_STORAGE_KEY = 'uno-f4t-progress-v1';
 
@@ -118,9 +118,14 @@ export function applyMatchOutcome(
   nowMs: number = Date.now()
 ): { progress: ProgressData; summary: RoundSummary } {
   const modeKey: ModeKey = getModeKey(state.mode, state.players.length);
-  const winner = state.players.find((p) => p.id === state.winnerId) ?? state.players[0];
+  const finishedOrder = state.finishedOrder ?? (state.winnerId ? [state.winnerId] : []);
+  const finishTimesSec = state.finishTimesSec ?? {};
+  const seriesStats = state.seriesStats ?? {};
+  const winnerId = finishedOrder[0] ?? state.winnerId ?? state.players[0].id;
+  const winner = state.players.find((p) => p.id === winnerId) ?? state.players[0];
   const winnerIsHuman = winner.id === humanId;
   const elapsedSeconds = Math.max(1, Math.round((nowMs - state.startedAtMs) / 1000));
+  const winnerElapsedSec = finishTimesSec[winner.id] ?? elapsedSeconds;
 
   const cardsLeftByPlayer = state.players.map((p) => ({
     id: p.id,
@@ -130,10 +135,35 @@ export function applyMatchOutcome(
     value: calculateHandPoints(p.hand),
   }));
 
+  const isGameOver = state.phase === 'gameover';
+  const seriesSummary = getSeriesSummary(seriesStats, state.players);
+  const seriesRows = state.players
+    .map((p) => {
+      const finishRank = getPlayerFinishRank(p.id, finishedOrder, state.players, isGameOver);
+      const stat = seriesStats[p.id] ?? { wins: 0, losses: 0 };
+      return {
+        id: p.id,
+        name: p.name,
+        f4tUserId: p.f4tUserId,
+        wins: stat.wins,
+        losses: stat.losses,
+        finishRank,
+        finishTimeSec: finishRank !== null ? (finishTimesSec[p.id] ?? null) : null,
+        cardsLeft: p.hand.length,
+      };
+    })
+    .sort((a, b) => {
+      const ra = a.finishRank ?? 99;
+      const rb = b.finishRank ?? 99;
+      if (ra !== rb) return ra - rb;
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      return a.cardsLeft - b.cardsLeft;
+    });
+
   const rawPoints = winner.score;
   const basePoints = state.feverActive ? Math.round(rawPoints / 2) : rawPoints;
   const starsEarned: 0 | 1 | 2 | 3 = winnerIsHuman
-    ? computeStarsForWin(rawPoints, elapsedSeconds)
+    ? computeStarsForWin(rawPoints, winnerElapsedSec)
     : 0;
 
   // Never mutate real progress when called from a Title demo
@@ -145,6 +175,7 @@ export function applyMatchOutcome(
         winnerName: winner.name,
         winnerF4tUserId: winner.f4tUserId,
         winnerIsHuman,
+        winnerElapsedSec,
         pointsEarned: rawPoints,
         basePoints,
         feverBonus: state.feverActive,
@@ -152,8 +183,12 @@ export function applyMatchOutcome(
         isNewBest: false,
         wonWithWild: state.wonWithWild,
         unoCatchesThisMatch: state.unoCatchesByHuman,
-        elapsedSeconds,
+        elapsedSeconds: winnerElapsedSec,
         cardsLeftByPlayer,
+        seriesRows,
+        totalSeriesMatches: seriesSummary.totalMatches,
+        seriesLeaderNames: seriesSummary.leaders.map((p) => p.name),
+        seriesTopWins: seriesSummary.topWins,
         newlyUnlockedBadges: [],
         modeKey,
         rankTitle: getRankTitle(progress.totalWins),
@@ -212,6 +247,7 @@ export function applyMatchOutcome(
       winnerName: winner.name,
       winnerF4tUserId: winner.f4tUserId,
       winnerIsHuman,
+      winnerElapsedSec,
       pointsEarned: rawPoints,
       basePoints,
       feverBonus: state.feverActive,
@@ -219,8 +255,12 @@ export function applyMatchOutcome(
       isNewBest,
       wonWithWild: state.wonWithWild,
       unoCatchesThisMatch: state.unoCatchesByHuman,
-      elapsedSeconds,
+      elapsedSeconds: winnerElapsedSec,
       cardsLeftByPlayer,
+      seriesRows,
+      totalSeriesMatches: seriesSummary.totalMatches,
+      seriesLeaderNames: seriesSummary.leaders.map((p) => p.name),
+      seriesTopWins: seriesSummary.topWins,
       newlyUnlockedBadges,
       modeKey,
       rankTitle: getRankTitle(nextWins),
